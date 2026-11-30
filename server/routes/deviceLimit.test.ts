@@ -204,7 +204,7 @@ describe('Per-operator maximum devices enforcement', () => {
     expect(countBoundDevicesForOperator(ctx.authorizedDevicesMap.values(), 'JPMP-101')).toBe(1);
 
     const bindAudit = ctx.auditTrailLogs.find(
-      (entry) => entry.action === 'DEVICE_BIND' && entry.recordId === 'DEV-PC-1'
+      (entry) => entry.action === 'DEVICE_BOUND' && entry.recordId === 'DEV-PC-1'
     );
     expect(bindAudit).toBeDefined();
 
@@ -280,7 +280,7 @@ describe('Per-operator maximum devices enforcement', () => {
       app,
       'POST',
       '/api/devices/unbind',
-      { targetDeviceId: 'DEV-PC-1' },
+      { deviceId: 'DEV-PC-1' },
       { Authorization: `Bearer ${opToken}`, 'x-device-id': 'DEV-PC-1' }
     );
     expect(unauthorizedUnbind.status).toBe(403);
@@ -290,7 +290,7 @@ describe('Per-operator maximum devices enforcement', () => {
       app,
       'POST',
       '/api/devices/unbind',
-      { targetDeviceId: 'DEV-PC-1' },
+      { deviceId: 'DEV-PC-1' },
       { Authorization: `Bearer ${superAdminToken}`, 'x-device-id': 'PRIMARY-PC' }
     );
     expect(unbindRes.status).toBe(200);
@@ -358,7 +358,7 @@ describe('Per-operator maximum devices enforcement', () => {
       app,
       'POST',
       '/api/accounts/update',
-      { oldEmpId: 'JPMP-101', updated: { employeeId: 'JPMP-101', username: 'MARIA SANTOS', maxDevices: 0 } },
+      { oldEmpId: 'JPMP-101', updatedUser: { employeeId: 'JPMP-101', username: 'MARIA SANTOS', maxDevices: 0 } },
       { Authorization: `Bearer ${superAdminToken}`, 'x-device-id': 'PRIMARY-PC' }
     );
     expect(invalidLow.status).toBe(400);
@@ -367,7 +367,7 @@ describe('Per-operator maximum devices enforcement', () => {
       app,
       'POST',
       '/api/accounts/update',
-      { oldEmpId: 'JPMP-101', updated: { employeeId: 'JPMP-101', username: 'MARIA SANTOS', maxDevices: 11 } },
+      { oldEmpId: 'JPMP-101', updatedUser: { employeeId: 'JPMP-101', username: 'MARIA SANTOS', maxDevices: 11 } },
       { Authorization: `Bearer ${superAdminToken}`, 'x-device-id': 'PRIMARY-PC' }
     );
     expect(invalidHigh.status).toBe(400);
@@ -379,7 +379,7 @@ describe('Per-operator maximum devices enforcement', () => {
       '/api/accounts/update',
       {
         oldEmpId: 'JPMP-101',
-        updated: {
+        updatedUser: {
           employeeId: 'JPMP-101',
           username: 'MARIA SANTOS',
           role: 'WAREHOUSE CLERK',
