@@ -1806,7 +1806,7 @@ export const fil: TranslationDict = {
       thisDevice: '本机设备',
       localTab: '本地标签页',
       centralServer: '中央服务器',
-      syncAllBtn: '同步所有工位',
+      syncAllBtn: '刷新本机界面',
       syncingBtn: '正在同步...',
     },
     qrBadge: {

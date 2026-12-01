@@ -242,7 +242,7 @@ export function filterReceivingAndIssuanceData(
   };
 }
 
-export function generateReceivingVsIssuancePDF(
+function generateReceivingVsIssuancePDF(
   receiving: ReceivingRecord[],
   issuances: IssuanceRecord[],
   stocks: MaterialStockItem[],

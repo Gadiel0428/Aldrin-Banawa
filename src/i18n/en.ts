@@ -1804,7 +1804,7 @@ export const en = {
       thisDevice: 'This Device',
       localTab: 'Local Tab',
       centralServer: 'Central Server',
-      syncAllBtn: 'SYNC ALL WORKSTATIONS',
+      syncAllBtn: 'REFRESH MY SCREEN',
       syncingBtn: 'SYNCING...',
     },
     qrBadge: {

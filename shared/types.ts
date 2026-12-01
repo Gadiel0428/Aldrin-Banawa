@@ -60,13 +60,6 @@ export interface BaseRecordAudit {
   reset_version?: number;
 }
 
-export interface SystemResetInfo {
-  systemResetVersion: number;
-  systemResetTimestamp: string;
-  systemResetId: string;
-  resetBy?: string;
-}
-
 export interface FifoMonthColor {
   name: string;
   colorClass: string;

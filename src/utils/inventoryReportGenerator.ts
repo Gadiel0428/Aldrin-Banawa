@@ -177,7 +177,7 @@ export function filterInventoryData(
   };
 }
 
-export function generateInventoryReportPDF(
+function generateInventoryReportPDF(
   stocks: MaterialStockItem[],
   options: InventoryReportOptions
 ): jsPDF {
@@ -554,7 +554,7 @@ export async function generateInventoryReportPages(
   return { doc, pages, filename };
 }
 
-export function generateInventoryReportCSV(
+function generateInventoryReportCSV(
   stocks: MaterialStockItem[],
   options: InventoryReportOptions
 ): string {
