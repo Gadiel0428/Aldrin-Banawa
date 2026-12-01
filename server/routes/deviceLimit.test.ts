@@ -300,7 +300,7 @@ describe('Per-operator maximum devices enforcement', () => {
     expect(countBoundDevicesForOperator(ctx.authorizedDevicesMap.values(), 'JPMP-101')).toBe(1);
 
     const unbindAudit = ctx.auditTrailLogs.find(
-      (entry) => entry.action === 'DEVICE_UNBIND' && entry.recordId === 'DEV-PC-1'
+      (entry) => entry.action === 'DEVICE_UNBOUND' && entry.recordId === 'DEV-PC-1'
     );
     expect(unbindAudit).toBeDefined();
 
@@ -398,8 +398,8 @@ describe('Per-operator maximum devices enforcement', () => {
     expect(maxDevAudit).toBeDefined();
     expect(maxDevAudit?.actorId).toBe('JPMP-002');
     expect(maxDevAudit?.recordId).toBe('JPMP-101');
-    expect(maxDevAudit?.details).toContain('old: 2');
-    expect(maxDevAudit?.details).toContain('new: 1');
+    expect(maxDevAudit?.details).toContain('Old maxDevices: 2');
+    expect(maxDevAudit?.details).toContain('New maxDevices: 1');
     expect(maxDevAudit?.timestamp).toBeTruthy();
 
     // Existing sessions stay intact and already-bound devices keep working
