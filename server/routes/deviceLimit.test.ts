@@ -280,7 +280,7 @@ describe('Per-operator maximum devices enforcement', () => {
       app,
       'POST',
       '/api/devices/unbind',
-      { deviceId: 'DEV-PC-1' },
+      { targetDeviceId: 'DEV-PC-1' },
       { Authorization: `Bearer ${opToken}`, 'x-device-id': 'DEV-PC-1' }
     );
     expect(unauthorizedUnbind.status).toBe(403);
@@ -290,7 +290,7 @@ describe('Per-operator maximum devices enforcement', () => {
       app,
       'POST',
       '/api/devices/unbind',
-      { deviceId: 'DEV-PC-1' },
+      { targetDeviceId: 'DEV-PC-1' },
       { Authorization: `Bearer ${superAdminToken}`, 'x-device-id': 'PRIMARY-PC' }
     );
     expect(unbindRes.status).toBe(200);
@@ -391,7 +391,7 @@ describe('Per-operator maximum devices enforcement', () => {
       { Authorization: `Bearer ${superAdminToken}`, 'x-device-id': 'PRIMARY-PC' }
     );
     expect(lowerRes.status).toBe(200);
-    expect(lowerRes.body.account.maxDevices).toBe(1);
+    expect(lowerRes.body.user.maxDevices).toBe(1);
 
     // Audit trail records actor, account, old value (2), new value (1), and timestamp
     const maxDevAudit = ctx.auditTrailLogs.find((entry) => entry.action === 'MAX_DEVICES_UPDATED');

@@ -357,7 +357,13 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
         .json({ error: "PERMISSION_DENIED: Only Super Administrator can unbind devices." });
     }
 
-    const targetDeviceId = String(req.body?.deviceId ?? req.body?.device_id ?? "").trim();
+    const targetDeviceId = String(
+      req.body?.targetDeviceId ??
+        req.body?.target_device_id ??
+        req.body?.deviceId ??
+        req.body?.device_id ??
+        ""
+    ).trim();
     if (!targetDeviceId) {
       return res.status(400).json({ error: "deviceId required" });
     }
