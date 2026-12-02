@@ -77,8 +77,10 @@ export const en = {
   language: {
     label: 'Language',
     english: 'English',
-    chinese: '简体中文',
+    filipino: 'Filipino',
+    chinese: 'Chinese',
     shortEn: 'EN',
+    shortFil: 'FIL',
     shortZh: '中文',
     switchTitle: 'Switch interface language (remembered per user)',
   },

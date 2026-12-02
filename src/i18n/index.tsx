@@ -7,12 +7,14 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Globe } from 'lucide-react';
 import { en, type TranslationDict, type TranslationKey } from './en';
 import { fil } from './fil';
+import { zh } from './zh';
 
-export type LanguageCode = 'en' | 'fil';
+export type LanguageCode = 'en' | 'fil' | 'zh';
 
 const DICTIONARIES: Record<LanguageCode, TranslationDict> = {
   en,
   fil,
+  zh,
 };
 
 const LANG_STORAGE_PREFIX = 'juwei_wms_lang_';
@@ -47,7 +49,7 @@ export function getUserLangStorageKey(userKey?: string): string {
 }
 
 export function isValidLanguageCode(val: unknown): val is LanguageCode {
-  return val === 'en' || val === 'fil';
+  return val === 'en' || val === 'fil' || val === 'zh';
 }
 
 export function readStoredUserLanguage(userKey?: string): LanguageCode {
@@ -225,7 +227,7 @@ export const LanguageProvider: React.FC<LanguageProviderProps> = ({ userKey, chi
   // Keep <html lang="..."> synced for accessibility and screen readers
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.documentElement.lang = language === 'fil' ? 'zh-CN' : 'en';
+      document.documentElement.lang = language === 'zh' ? 'zh-CN' : language === 'fil' ? 'fil-PH' : 'en';
     }
   }, [language]);
 
@@ -240,7 +242,9 @@ export const LanguageProvider: React.FC<LanguageProviderProps> = ({ userKey, chi
 
   const toggleLanguage = useCallback(() => {
     setLanguageState((prev) => {
-      const next: LanguageCode = prev === 'en' ? 'fil' : 'en';
+      const order: LanguageCode[] = ['en', 'fil', 'zh'];
+      const nextIdx = (order.indexOf(prev) + 1) % order.length;
+      const next: LanguageCode = order[nextIdx];
       currentGlobalLanguage = next;
       writeStoredUserLanguage(next, normalizedUserKey);
       return next;
@@ -265,7 +269,7 @@ export const LanguageProvider: React.FC<LanguageProviderProps> = ({ userKey, chi
       toggleLanguage,
       t,
       localizeValidation,
-      dateLocale: language === 'fil' ? 'zh-CN' : 'en-US',
+      dateLocale: language === 'zh' ? 'zh-CN' : language === 'fil' ? 'fil-PH' : 'en-US',
     }),
     [language, normalizedUserKey, setLanguage, toggleLanguage, t, localizeValidation]
   );
@@ -319,18 +323,30 @@ export const LanguageSwitch: React.FC<LanguageSwitchProps> = ({
         onClick={() => setLanguage('en')}
         aria-pressed={language === 'en'}
         data-testid="lang-btn-en"
+        title="English"
         className={getBtnClass(language === 'en')}
       >
-        {compact ? t('language.shortEn') : t('language.english')}
+        {compact ? t('language.shortEn') : `${t('language.shortEn')} (${t('language.english')})`}
       </button>
       <button
         type="button"
         onClick={() => setLanguage('fil')}
         aria-pressed={language === 'fil'}
-        data-testid="lang-btn-zh"
+        data-testid="lang-btn-fil"
+        title="Filipino"
         className={getBtnClass(language === 'fil')}
       >
-        {compact ? t('language.shortZh') : t('language.chinese')}
+        {compact ? t('language.shortFil') : `${t('language.shortFil')} (${t('language.filipino')})`}
+      </button>
+      <button
+        type="button"
+        onClick={() => setLanguage('zh')}
+        aria-pressed={language === 'zh'}
+        data-testid="lang-btn-zh"
+        title="中文"
+        className={getBtnClass(language === 'zh')}
+      >
+        {compact ? t('language.shortZh') : `${t('language.shortZh')} (${t('language.chinese')})`}
       </button>
     </div>
   );
