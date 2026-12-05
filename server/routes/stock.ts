@@ -107,18 +107,6 @@ export function registerStockRoutes(app: Express, ctx: ServerContext): void {
     }
   });
 
-  // REST API: FIFO Tag Color Repair Report & Audit Logs
-  app.get("/api/system/fifo-repair-report", (_req: Request, res: Response) => {
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-    res.setHeader("Pragma", "no-cache");
-    res.setHeader("Expires", "0");
-    return res.json({
-      success: true,
-      report: ctx.initialFifoRepairReport,
-      totalAuditEntries: ctx.fifoRepairAuditLogs.length,
-      auditLogs: ctx.fifoRepairAuditLogs,
-    });
-  });
 
   // REST API: Atomic Stock Movements
   app.post("/api/stock-movements", async (req: Request, res: Response) => {

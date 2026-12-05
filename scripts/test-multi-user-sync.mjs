@@ -139,12 +139,11 @@ async function runTest() {
   const healthJson = await healthRes.json();
   console.log(' -> /api/health:', JSON.stringify(healthJson));
 
-  const presenceRes = await fetch(`${API_URL}/api/presence`);
+  const presenceRes = await fetch(`${API_URL}/api/diagnostics`);
   const presenceJson = await presenceRes.json();
-  const initialTerminals = presenceJson.liveActiveTerminals;
+  const initialTerminals = presenceJson.connectedTerminals;
   console.log(` -> Total Connected Terminals: ${initialTerminals}`);
   console.log(` -> Total Active Operators: ${presenceJson.connectedOperators}`);
-  console.log(' -> Active Presence List:', presenceJson.presence.map(p => `${p.username} [${p.platform}] (${p.connection_id})`));
 
   if (initialTerminals < 5) {
     throw new Error(`Expected at least 5 active terminals, got ${initialTerminals}`);
@@ -304,12 +303,12 @@ async function runTest() {
     }
   }
 
-  const postOfflineRes = await fetch(`${API_URL}/api/presence`);
+  const postOfflineRes = await fetch(`${API_URL}/api/diagnostics`);
   const postOfflineJson = await postOfflineRes.json();
   const expectedRemaining = initialTerminals - 1;
-  console.log(` -> Remaining Connected Terminals: ${postOfflineJson.liveActiveTerminals} (Expected: ${expectedRemaining})`);
-  if (postOfflineJson.liveActiveTerminals !== expectedRemaining) {
-    throw new Error(`Expected exactly ${expectedRemaining} active terminals, got ${postOfflineJson.liveActiveTerminals}`);
+  console.log(` -> Remaining Connected Terminals: ${postOfflineJson.connectedTerminals} (Expected: ${expectedRemaining})`);
+  if (postOfflineJson.connectedTerminals !== expectedRemaining) {
+    throw new Error(`Expected exactly ${expectedRemaining} active terminals, got ${postOfflineJson.connectedTerminals}`);
   }
   console.log(' [PASS] Connection cleanup and USER_OFFLINE broadcast verified!');
 

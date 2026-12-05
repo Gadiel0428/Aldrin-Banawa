@@ -34,15 +34,15 @@ import { getFifoColorForDate } from "./fifoService.ts";
 export const NON_BALANCE_MOVEMENT_TYPES = new Set<string>(["LOCATION_TRANSFER"]);
 
 const OUTBOUND_NEGATIVE_TYPES = new Set<string>([
-  "SALE",
+  "SALE", // legacy type, kept for totals
   "PURCHASE_RETURN",
   "ADJUSTMENT_OUT",
   "TRANSFER_OUT",
 ]);
 
 const INBOUND_POSITIVE_TYPES = new Set<string>([
-  "PURCHASE",
-  "SALE_RETURN",
+  "PURCHASE", // legacy type, kept for totals
+  "SALE_RETURN", // legacy type, kept for totals
   "ADJUSTMENT_IN",
   "TRANSFER_IN",
 ]);

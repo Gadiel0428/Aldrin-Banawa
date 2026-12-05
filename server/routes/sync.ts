@@ -10,7 +10,6 @@ import logger from "../../src/lib/logger.ts";
 import {
   mapBatchMutationFromApi,
   mapBatchMutationResultToApi,
-  mapChatMessageFromApi,
   mapDeleteRecordInputFromApi,
   mapRecordFromApi,
   mapRecordToApi,
@@ -33,8 +32,6 @@ import {
   closeDeviceSockets,
   filterDataForClient,
   getActiveOperatorsCount,
-  getActivePresenceList,
-  getActiveUsersList,
 } from "../services/realtimeService.ts";
 import { executeRecordDelete, executeRecordUpsert } from "../services/recordService.ts";
 import {
@@ -54,45 +51,6 @@ import {
 } from "../../shared/validation.ts";
 
 export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
-  // REST API: Live Connection & Active Terminals Registry
-  app.get("/api/presence", (_req: Request, res: Response) => {
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-    res.json({
-      status: "ok",
-      connectedOperators: getActiveOperatorsCount(ctx),
-      liveActiveTerminals: ctx.connectionRegistry.size,
-      systemResetVersion: ctx.systemResetVersion,
-      presence: getActivePresenceList(ctx),
-      activeUsers: getActiveUsersList(ctx),
-    });
-  });
-
-  // REST API: Synchronize All Workstations
-  app.post(
-    ["/api/sync/all-workstations", "/api/sync-all-workstations"],
-    (req: Request, res: Response) => {
-      if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
-      const author = req.body?.author || "SUPER ADMINISTRATOR";
-      broadcast(ctx, {
-        type: "SYNC_REQUIRED",
-        author,
-        reason: "CLUSTER_SYNC_REQUESTED",
-        systemResetVersion: ctx.systemResetVersion,
-        timestamp: new Date().toISOString(),
-      });
-      broadcast(ctx, {
-        type: "force_sync",
-        triggeredBy: author,
-      });
-      return res.json({
-        success: true,
-        message: "SYNC_REQUIRED broadcast sent to all workstations and devices",
-        connectedTerminals: ctx.connectionRegistry.size,
-        connectedOperators: getActiveOperatorsCount(ctx),
-        systemResetVersion: ctx.systemResetVersion,
-      });
-    }
-  );
 
   // REST API: Full State Snapshot
   app.get("/api/sync", (req: Request, res: Response) => {
@@ -618,27 +576,6 @@ export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
     }
   });
 
-  // REST API: State Summary & Revision
-  app.get(["/api/sync/state-summary", "/api/sync/digest"], (_req: Request, res: Response) => {
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-    const summary: Record<string, { count: number; lastUpdated?: string }> = {};
-
-    Object.keys(ctx.state).forEach((key: string) => {
-      const arr = (ctx.state as any)[key];
-      summary[key] = {
-        count: Array.isArray(arr) ? arr.length : 0,
-      };
-    });
-
-    res.json({
-      status: "ok",
-      stateRevision: ctx.stateRevision,
-      systemResetVersion: ctx.systemResetVersion,
-      systemResetId: ctx.systemResetId,
-      summary,
-      timestamp: new Date().toISOString(),
-    });
-  });
 
   // REST API: Upsert Record
   app.post("/api/records/upsert", async (req: Request, res: Response) => {
@@ -751,31 +688,4 @@ export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
     }
   });
 
-  // REST API: Chat message
-  app.post("/api/chat", (req: Request, res: Response) => {
-    try {
-      if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
-      const auth = resolveRequestAuthContext(ctx, req);
-      if (auth.permission === "VIEW_ONLY") {
-        return res
-          .status(403)
-          .json({ error: "PERMISSION DENIED: Account has VIEW_ONLY privileges." });
-      }
-      const newMsg = mapChatMessageFromApi(req.body);
-      if (!newMsg.text) return res.status(400).json({ error: "Text required" });
-
-      ctx.chatMessages.push(newMsg);
-      if (ctx.chatMessages.length > 200) ctx.chatMessages.shift();
-      commitDatabase(ctx);
-
-      broadcast(ctx, {
-        type: "chat_broadcast",
-        message: newMsg,
-      });
-
-      return res.json({ success: true, message: newMsg });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-  });
 }

@@ -27,8 +27,10 @@ export async function createStockMovement(input: CreateStockMovementInput): Prom
   const idempotencyKey = input.idempotencyKey || `SM-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
   let delta = Number(input.delta !== undefined ? input.delta : input.quantity) || 0;
+  // SALE: legacy type, kept for totals
   if (['SALE', 'PURCHASE_RETURN', 'ADJUSTMENT_OUT', 'TRANSFER_OUT'].includes(input.type)) {
     if (delta > 0) delta = -delta;
+  // PURCHASE, SALE_RETURN: legacy type, kept for totals
   } else if (['PURCHASE', 'SALE_RETURN', 'ADJUSTMENT_IN', 'TRANSFER_IN'].includes(input.type)) {
     if (delta < 0) delta = Math.abs(delta);
   }

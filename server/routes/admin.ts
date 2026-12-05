@@ -9,7 +9,6 @@ import fs from "fs";
 import type { Express, Request, Response } from "express";
 import type {
   AuthorizedDevice,
-  ChatMessage,
   PrintCheckDocVerification,
   PrintCheckDocumentType,
   PrintCheckLogEntry,
@@ -21,7 +20,6 @@ import {
   mapAuditLogsQueryFromApi,
   mapDeviceAuthorizeFromApi,
   mapDeviceHeartbeatFromApi,
-  mapReleasePublishFromApi,
   mapRequestMetaFromApi,
 } from "../api/mapper.ts";
 import {
@@ -34,7 +32,6 @@ import type { ServerContext } from "../services/context.ts";
 import { MAX_AUDIT_TRAIL_ENTRIES } from "../services/context.ts";
 import { appendPrintCheckLog, recordAuditTrail } from "../services/auditService.ts";
 import {
-  ensureSuperAdminSeed,
   extractDeviceIdFromHttp,
   isAuthorizedSuperAdmin,
   isDeviceRevoked,
@@ -86,45 +83,6 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
     });
   });
 
-  // REST API: Webhook / Direct publish from GitHub Actions
-  app.post(["/api/build-info/publish", "/api/release/latest"], (req: Request, res: Response) => {
-    try {
-      const { version: newVersion, tag, repository, releaseUrl, buildId } =
-        mapReleasePublishFromApi(req.body);
-      if (!newVersion) {
-        return res.status(400).json({ error: "Missing version or tag" });
-      }
-
-      ctx.cachedGitHubVersion = newVersion;
-      ctx.lastGitHubFetchTimestamp = Date.now();
-      if (repository) {
-        const cleanRepoUpdate = normalizeGitHubRepo(repository);
-        if (cleanRepoUpdate) {
-          ctx.config.githubRepo = cleanRepoUpdate;
-        }
-      }
-
-      const releaseRecord = {
-        version: newVersion,
-        tag: tag || `v${newVersion}`,
-        repository: repository || ctx.config.githubRepo,
-        releaseUrl,
-        buildId,
-        updatedAt: new Date().toISOString(),
-      };
-
-      try {
-        fs.writeFileSync(ctx.releasePersistFile, JSON.stringify(releaseRecord, null, 2), "utf8");
-      } catch (_err) {}
-
-      logger.info(
-        `[RELEASE SYNC] Received authoritative release update from GitHub Actions: version ${newVersion} (tag: ${tag || newVersion})`
-      );
-      return res.json({ success: true, activeVersion: newVersion, release: releaseRecord });
-    } catch (e: any) {
-      return res.status(500).json({ error: e.message });
-    }
-  });
 
   // REST API: Build Info for Live Application Updates
   app.get(["/api/build-info", "/build-info.json"], async (req: Request, res: Response) => {
@@ -165,16 +123,6 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
     });
   });
 
-  // REST API: Direct Installer Download Redirect
-  app.get("/api/download/latest-installer", async (_req: Request, res: Response) => {
-    const { bundleVersion } = resolveServerBundleVersion();
-    const targetVer = await getLatestGitHubReleaseVersion(ctx, bundleVersion);
-    const cleanVer = targetVer || bundleVersion || "1.0.94";
-    const cleanRepo = normalizeGitHubRepo(ctx.config.githubRepo);
-    const assetName = `JUWEI.WMS.Desktop.System.Setup.${cleanVer}.exe`;
-    const directDownloadUrl = `https://github.com/${cleanRepo}/releases/download/v${cleanVer}/${assetName}`;
-    return res.redirect(302, directDownloadUrl);
-  });
 
   // REST API: Health Check
   app.get("/api/health", (_req: Request, res: Response) => {
@@ -493,131 +441,6 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
     }
   });
 
-  // GLOBAL RESET API
-  app.post(["/api/reset-everything", "/api/reset-database"], async (req: Request, res: Response) => {
-    try {
-      if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
-
-      const confirmText = String(req.body?.confirmText || "").trim();
-      if (!req.body?.confirmed || confirmText !== "CONFIRM") {
-        return res.status(400).json({
-          error: "CONFIRMATION_REQUIRED: Global reset requires confirmed: true and confirmText: 'CONFIRM'.",
-        });
-      }
-
-      if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
-        return res.status(403).json({
-          error:
-            "PERMISSION_DENIED: Only the Super Administrator (JPMP-002) is authorized to execute a complete global database reset.",
-        });
-      }
-
-      const author = req.body?.author || "ALDRIN BANAWA (SUPER ADMINISTRATOR)";
-      const keepUsers = req.body?.keepUsers !== false;
-
-      ctx.systemResetVersion += 1;
-      ctx.systemResetTimestamp = new Date().toISOString();
-      ctx.systemResetId = `RESET-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-      ctx.systemResetBy = author;
-      ctx.stateRevision += 1;
-
-      ctx.state.stocks = [];
-      ctx.state.receiving = [];
-      ctx.state.returns = [];
-      ctx.state.recycling = [];
-      ctx.state.issuances = [];
-      ctx.state.deliveries = [];
-      ctx.state.envLogs = [];
-      ctx.state.forkliftChecks = [];
-      ctx.state.registries = [];
-      ctx.state.stockMovements = [];
-
-      if (!keepUsers) {
-        ctx.state.registeredUsers = [];
-        ctx.deletedUserTombstones.clear();
-        ensureSuperAdminSeed(ctx, true);
-        const sa = ctx.state.registeredUsers[0];
-        if (sa) {
-          sa.reset_version = ctx.systemResetVersion;
-          sa.version = 1;
-          sa.updated_at = ctx.systemResetTimestamp;
-        }
-      } else {
-        ctx.state.registeredUsers = ctx.state.registeredUsers.map((u: RegisteredAccount) => ({
-          ...u,
-          reset_version: ctx.systemResetVersion,
-          version: (u.version || 1) + 1,
-          updated_at: ctx.systemResetTimestamp,
-        }));
-      }
-
-      ctx.deletedRecordTombstones.clear();
-
-      const resetMsg: ChatMessage = {
-        id: `sys-reset-${Date.now()}`,
-        sender: "SYSTEM SECURITY AUDIT",
-        text: `GLOBAL DATABASE RESET executed by ${author}. System reset version advanced to v${ctx.systemResetVersion} (${ctx.systemResetId}).`,
-        timestamp: ctx.systemResetTimestamp,
-        isSystem: true,
-      };
-      ctx.chatMessages.push(resetMsg);
-
-      const commitOk = commitDatabase(ctx);
-      if (!commitOk) {
-        return res
-          .status(500)
-          .json({ error: "CRITICAL: Failed to commit global reset to central disk database." });
-      }
-
-      recordAuditTrail(ctx, {
-        timestamp: ctx.systemResetTimestamp,
-        actor: author,
-        actorId: "JPMP-002",
-        action: "GLOBAL_RESET",
-        recordType: "system",
-        recordId: ctx.systemResetId,
-        summary: `Global database reset to v${ctx.systemResetVersion} (${keepUsers ? "kept operator accounts" : "reset all accounts"})`,
-        deviceId: extractDeviceIdFromHttp(req) || undefined,
-      });
-
-      broadcast(ctx, {
-        type: "GLOBAL_RESET",
-        systemResetVersion: ctx.systemResetVersion,
-        systemResetTimestamp: ctx.systemResetTimestamp,
-        systemResetId: ctx.systemResetId,
-        systemResetBy: ctx.systemResetBy,
-        author,
-        keepUsers,
-        data: {
-          ...ctx.state,
-          registeredUsers: (ctx.state.registeredUsers || []).map(sanitizeUserForClient),
-          chatMessages: ctx.chatMessages,
-        },
-      });
-
-      broadcast(ctx, {
-        type: "global_reset",
-        systemResetVersion: ctx.systemResetVersion,
-        systemResetTimestamp: ctx.systemResetTimestamp,
-        systemResetId: ctx.systemResetId,
-        systemResetBy: ctx.systemResetBy,
-        author,
-        keepUsers,
-      });
-
-      return res.json({
-        success: true,
-        message: "GLOBAL DATABASE RESET EXECUTED SUCCESSFULLY",
-        systemResetVersion: ctx.systemResetVersion,
-        systemResetId: ctx.systemResetId,
-        systemResetTimestamp: ctx.systemResetTimestamp,
-        author,
-        keepUsers,
-      });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-  });
 
   // Super Admin Audit Trail Query
   app.get("/api/admin/audit-logs", (req: Request, res: Response) => {

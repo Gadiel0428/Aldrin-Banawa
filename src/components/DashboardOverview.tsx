@@ -26,8 +26,6 @@ import {
   Timer,
   CheckCircle,
   Truck,
-  MessageSquare,
-  Send,
   Users,
   FileText,
   FileSpreadsheet,
@@ -46,8 +44,7 @@ import {
   IssuanceRecord,
   DeliveryRecord,
   RegisteredAccount,
-  MasterRegistryItem,
-  ChatMessage
+  MasterRegistryItem
 } from '../types';
 import { computeDashboardTotals } from '../utils/dashboardTotals';
 import { getManilaTodayString } from '../lib/businessDate';
@@ -75,9 +72,7 @@ interface DashboardOverviewProps {
   setView: (view: string) => void;
   // Real-time communication props
   activeUsers: string[];
-  chatMessages: ChatMessage[];
   currentUser: string;
-  sendChatMessage: (text: string) => void;
   registeredUsers?: RegisteredAccount[];
   isSuperAdmin?: boolean;
   canEdit?: boolean;
@@ -98,9 +93,7 @@ export default function DashboardOverview({
   forkliftChecks,
   setView,
   activeUsers,
-  chatMessages,
   currentUser,
-  sendChatMessage,
   registeredUsers = [],
   isSuperAdmin = false,
   canEdit: _canEdit = false,
@@ -112,15 +105,12 @@ export default function DashboardOverview({
   const [activePopup, setActivePopup] = useState<DashboardPopup>(null);
   const [alertsFilter, setAlertsFilter] = useState<'ALL' | 'LOW_STOCK' | 'SHELF_LIFE' | 'MISSING_UNIT'>('ALL');
   const [selectedTrendUnit, setSelectedTrendUnit] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'transactions' | 'chat'>('transactions');
-  const [msgText, setMsgText] = useState('');
   const [selectedTransaction, setSelectedTransaction] = useState<{ type: 'RECEIVING' | 'ISSUANCE'; record: any } | null>(null);
   const [showReportModal, setShowReportModal] = useState(false);
   const [showInventoryReportModal, setShowInventoryReportModal] = useState(false);
   const [viewportHeight, setViewportHeight] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerHeight : 900
   );
-  const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleResize = () => setViewportHeight(window.innerHeight);
@@ -229,23 +219,6 @@ export default function DashboardOverview({
   const todayManilaStr = getManilaTodayString();
   const futureTransactionsCount = liveTransactions.filter(tx => tx.date > todayManilaStr).length;
 
-  // Auto-scroll chat to bottom when Dispatch pop-up is open
-  useEffect(() => {
-    if (activePopup === 'operators' && activeTab === 'chat' && chatEndRef.current) {
-      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [chatMessages, activeTab, activePopup]);
-
-  const handleSend = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!msgText.trim()) return;
-    sendChatMessage(msgText.trim());
-    setMsgText('');
-  };
-
-  const sendQuickDispatch = (text: string) => {
-    sendChatMessage(text);
-  };
 
   // Operational totals, alerts, broken resin sacks, and forklift status are derived via computeDashboardTotals above.
 
@@ -1552,29 +1525,8 @@ export default function DashboardOverview({
                   </div>
                   <div className="p-5 overflow-y-auto space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                      <div className="flex gap-4">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('transactions')}
-                          className={`pb-1.5 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'transactions'
-                              ? 'border-indigo-600 text-indigo-600'
-                              : 'border-transparent text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          <Package className="h-3.5 w-3.5" /> {t('dashboard.liveTransactionsTitle')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('chat')}
-                          className={`pb-1.5 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'chat'
-                              ? 'border-indigo-600 text-indigo-600'
-                              : 'border-transparent text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          <MessageSquare className="h-3.5 w-3.5" /> Operator Dispatch
-                        </button>
+                      <div className="pb-1.5 text-xs font-bold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-1.5">
+                        <Package className="h-3.5 w-3.5" /> {t('dashboard.liveTransactionsTitle')}
                       </div>
                       {isSuperAdmin && (
                         <button
@@ -1590,91 +1542,21 @@ export default function DashboardOverview({
                       )}
                     </div>
 
-                    {activeTab === 'transactions' ? (
-                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                        {timelineEvents.map((event, idx) => (
-                          <div key={event.id ? `${event.id}-${idx}` : `popup-tx-${idx}`} className="p-3 flex items-center justify-between gap-3 bg-white text-xs">
-                            <div className="min-w-0">
-                              <span className="font-mono font-bold text-indigo-700 mr-2">{event.type}</span>
-                              <span className="font-semibold text-slate-800">{event.title}</span>
-                              <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">{event.meta}</p>
-                            </div>
-                            <span className="font-mono text-slate-400 shrink-0">{event.date}</span>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                      {timelineEvents.map((event, idx) => (
+                        <div key={event.id ? `${event.id}-${idx}` : `popup-tx-${idx}`} className="p-3 flex items-center justify-between gap-3 bg-white text-xs">
+                          <div className="min-w-0">
+                            <span className="font-mono font-bold text-indigo-700 mr-2">{event.type}</span>
+                            <span className="font-semibold text-slate-800">{event.title}</span>
+                            <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">{event.meta}</p>
                           </div>
-                        ))}
-                        {timelineEvents.length === 0 && (
-                          <div className="p-6 text-center text-xs text-slate-400">No warehouse actions recorded yet.</div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        <div className="bg-emerald-50/50 border border-emerald-100 rounded-lg p-2 text-xs flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-emerald-800">Online:</span>
-                          {activeUsers.map((user, idx) => (
-                            <span key={`popup-active-op-${user}-${idx}`} className="text-emerald-700 font-medium">
-                              {user}{user === currentUser ? ' (You)' : ''}{idx < activeUsers.length - 1 ? ' ·' : ''}
-                            </span>
-                          ))}
-                          {activeUsers.length === 0 && <span className="text-slate-400 italic">No operators online</span>}
+                          <span className="font-mono text-slate-400 shrink-0">{event.date}</span>
                         </div>
-
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 overflow-y-auto max-h-[200px] min-h-[140px] space-y-2">
-                          {chatMessages.map((msg, idx) => (
-                            <div key={msg.id ? `popup-chat-${msg.id}` : `popup-chat-${idx}`} className="text-xs">
-                              {!msg.isSystem ? (
-                                <div>
-                                  <span className="font-bold text-indigo-700 mr-2">{msg.sender}</span>
-                                  <span className="text-slate-700">{msg.text}</span>
-                                </div>
-                              ) : (
-                                <span className="text-slate-500 italic text-[11px]">{msg.text}</span>
-                              )}
-                            </div>
-                          ))}
-                          <div ref={chatEndRef} />
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => sendQuickDispatch('[REQ] Forklift Operator needed immediately at Receiving Dock Aisle A!')}
-                            className="text-[10px] bg-rose-50 border border-rose-200 text-rose-700 font-bold px-2 py-1 rounded cursor-pointer"
-                          >
-                            Forklift Call
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => sendQuickDispatch('[IQC] Quality Control inspection approved for raw material resin sacks.')}
-                            className="text-[10px] bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold px-2 py-1 rounded cursor-pointer"
-                          >
-                            IQC Approved
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => sendQuickDispatch('[OUT] Finished Goods pallet packaging complete. Ready for gate release.')}
-                            className="text-[10px] bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold px-2 py-1 rounded cursor-pointer"
-                          >
-                            Dispatch Ready
-                          </button>
-                        </div>
-
-                        <form onSubmit={handleSend} className="flex gap-2">
-                          <input
-                            type="text"
-                            value={msgText}
-                            onChange={(e) => setMsgText(e.target.value)}
-                            placeholder="Type broadcast message to active staff..."
-                            className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
-                          />
-                          <button
-                            type="submit"
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
-                          >
-                            <Send className="h-3 w-3" /> Send
-                          </button>
-                        </form>
-                      </div>
-                    )}
+                      ))}
+                      {timelineEvents.length === 0 && (
+                        <div className="p-6 text-center text-xs text-slate-400">No warehouse actions recorded yet.</div>
+                      )}
+                    </div>
                   </div>
                 </>
               )}

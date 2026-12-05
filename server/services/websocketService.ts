@@ -1714,34 +1714,6 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             break;
           }
 
-          case "chat": {
-            const connId = ctx.socketToConnectionId.get(ws) || connection_id;
-            const conn = ctx.connectionRegistry.get(connId);
-            if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
-            if (conn?.permission === "VIEW_ONLY") {
-              ws.send(
-                JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
-              );
-              break;
-            }
-            const newMsg: ChatMessage = {
-              id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-              sender: payload.username || payload.sender || "Staff",
-              text: String(payload.text || "").trim(),
-              timestamp: new Date().toISOString(),
-              isSystem: false,
-            };
-            ctx.chatMessages.push(newMsg);
-            if (ctx.chatMessages.length > 200) ctx.chatMessages.shift();
-            commitDatabase(ctx);
-
-            broadcast(ctx, {
-              type: "chat_broadcast",
-              message: newMsg,
-            });
-            break;
-          }
-
           case "register_account": {
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);

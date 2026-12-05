@@ -14,8 +14,7 @@ import {
   EnvironmentalLog,
   ForkliftChecklist,
   RegisteredAccount,
-  MasterRegistryItem,
-  ChatMessage
+  MasterRegistryItem
 } from '../../types';
 
 export interface DashboardFeatureProps {
@@ -28,9 +27,7 @@ export interface DashboardFeatureProps {
   forkliftChecks: ForkliftChecklist[];
   setView: (view: string) => void;
   activeUsers: string[];
-  chatMessages: ChatMessage[];
   currentUser: string;
-  sendChatMessage: (text: string) => void;
   registeredUsers: RegisteredAccount[];
   isSuperAdmin: boolean;
   canEdit: boolean;
@@ -49,9 +46,7 @@ export const DashboardFeature: React.FC<DashboardFeatureProps> = ({
   forkliftChecks,
   setView,
   activeUsers,
-  chatMessages,
   currentUser,
-  sendChatMessage,
   registeredUsers,
   isSuperAdmin,
   canEdit,
@@ -70,9 +65,7 @@ export const DashboardFeature: React.FC<DashboardFeatureProps> = ({
       forkliftChecks={forkliftChecks}
       setView={setView}
       activeUsers={activeUsers}
-      chatMessages={chatMessages}
       currentUser={currentUser}
-      sendChatMessage={sendChatMessage}
       registeredUsers={registeredUsers}
       isSuperAdmin={isSuperAdmin}
       canEdit={canEdit}

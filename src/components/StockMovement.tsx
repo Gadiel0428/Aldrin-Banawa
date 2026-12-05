@@ -224,13 +224,10 @@ export const StockMovementView: React.FC<StockMovementProps> = ({
             className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           >
             <option value="ALL">{t('movements.allTypes')}</option>
-            <option value="PURCHASE">{t('movements.typePurchase')}</option>
-            <option value="SALE">{t('movements.typeSale')}</option>
             <option value="ADJUSTMENT_IN">{t('movements.typeAdjustmentIn')}</option>
             <option value="ADJUSTMENT_OUT">{t('movements.typeAdjustmentOut')}</option>
             <option value="TRANSFER_IN">{t('movements.typeTransferIn')}</option>
             <option value="TRANSFER_OUT">{t('movements.typeTransferOut')}</option>
-            <option value="SALE_RETURN">{t('movements.typeSaleReturn')}</option>
             <option value="RECYCLING">{t('movements.typeRecycling')}</option>
           </select>
         </div>
@@ -390,11 +387,8 @@ export const StockMovementView: React.FC<StockMovementProps> = ({
                   >
                     <option value="ADJUSTMENT_IN">{t('movements.typeAdjustmentIn')}</option>
                     <option value="ADJUSTMENT_OUT">{t('movements.typeAdjustmentOut')}</option>
-                    <option value="PURCHASE">{t('movements.typePurchase')}</option>
-                    <option value="SALE">{t('movements.typeSale')}</option>
                     <option value="TRANSFER_IN">{t('movements.typeTransferIn')}</option>
                     <option value="TRANSFER_OUT">{t('movements.typeTransferOut')}</option>
-                    <option value="SALE_RETURN">{t('movements.typeSaleReturn')}</option>
                     <option value="RECYCLING">{t('movements.typeRecycling')}</option>
                   </select>
                 </div>

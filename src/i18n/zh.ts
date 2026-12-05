@@ -1607,7 +1607,7 @@ export const zh: TranslationDict = {
     codeLabelCustomer: '客户编码 *',
     codeLabelSupplier: '供应商编码 *',
     codeLabelLocation: '库位 / 货架编码 *',
-    codePlaceholderPreset: '例如 RAW-ABS-001',
+    codePlaceholderPreset: '例如 ITEM-001',
     codePlaceholderCategory: '例如 CAT-RAW-01',
     codePlaceholderCustomer: '例如 CUST-001',
     codePlaceholderSupplier: '例如 SUP-CHEM-01',

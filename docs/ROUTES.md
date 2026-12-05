@@ -32,7 +32,6 @@ Inventory of all HTTP endpoints registered by `server.ts` and `server/routes/*`,
 | `GET` | `/api/stock-movements` | Public (Read-only) | Returns recent `stockMovements` entries (optional `?limit=`). |
 | `GET` | `/api/fifo-colors` | Public (Read-only) | Returns the 12-month `fifoColorsByMonth` calendar. |
 | `POST` | `/api/fifo-colors` | Super Admin (`JPMP-002` or `FULL_ACCESS`) | Rejects `REVOKED`/`PENDING` devices. Updates or resets monthly FIFO color definitions. |
-| `GET` | `/api/system/fifo-repair-report` | Public (Read-only) | Returns startup FIFO color repair summary and `fifoRepairAuditLogs`. |
 
 ---
 
@@ -101,17 +100,11 @@ Inventory of all HTTP endpoints registered by `server.ts` and `server/routes/*`,
 
 | Method | Path | Required Permission | Notes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/presence` | Public (Read-only) | Returns active WebSocket connections and operator counts. |
-| `POST` | `/api/sync/all-workstations` | Non-revoked device | Broadcasts `SYNC_REQUIRED` and `force_sync` over WebSockets. |
-| `POST` | `/api/sync-all-workstations` | Non-revoked device | Alias for `/api/sync/all-workstations`. |
 | `GET` | `/api/sync` | Non-revoked device | Returns full central state snapshot (PIN fields scrubbed) and revision metadata. |
 | `POST` | `/api/sync` | Non-`VIEW_ONLY` | Rejects `REVOKED`/`PENDING` devices, stale `reset_version`, and `VIEW_ONLY` accounts. Blocks new `registeredUsers` inserts and PIN overwrites. |
 | `POST` | `/api/sync/batch` | Non-`VIEW_ONLY` | Reconciles offline mutation queues (`upsert` / `delete`); enforces device revocation, `reset_version`, `expectedVersion`, and `VIEW_ONLY` checks. |
-| `GET` | `/api/sync/state-summary` | Public (Read-only) | Returns record counts per collection and current `stateRevision`. |
-| `GET` | `/api/sync/digest` | Public (Read-only) | Alias for `/api/sync/state-summary`. |
 | `POST` | `/api/records/upsert` | Non-`VIEW_ONLY` | Single-record authoritative upsert with optimistic concurrency (`expectedVersion`), SQLite commit, audit trail, and WebSocket broadcast. |
 | `POST` | `/api/records/delete` | Non-`VIEW_ONLY` | Single-record tombstone delete with optimistic concurrency (`expectedVersion`), SQLite commit, audit trail, and WebSocket broadcast. |
-| `POST` | `/api/chat` | Non-`VIEW_ONLY` | Rejects `REVOKED`/`PENDING` devices and `VIEW_ONLY` accounts. Persists and broadcasts operator/system chat message. |
 
 ---
 
@@ -121,19 +114,14 @@ Inventory of all HTTP endpoints registered by `server.ts` and `server/routes/*`,
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/diagnostics` | Public (Read-only) | Returns server instance ID, boot time, uptime, record counts, and DB/WS readiness. |
 | `GET` | `/api/health` | Public (Read-only) | Health probe used by monitoring scripts (`scripts/monitor-health.ps1`) and CI. |
-| `POST` | `/api/build-info/publish` | Public (Release webhook) | Updates active release version cache and `latest-github-release.json`. |
-| `POST` | `/api/release/latest` | Public (Release webhook) | Alias for `/api/build-info/publish`. |
 | `GET` | `/api/build-info` | Public (Read-only) | Returns active bundle + latest GitHub release semver (`?refresh=1` forces live GitHub query). |
 | `GET` | `/build-info.json` | Public (Read-only) | Alias for `/api/build-info`. |
-| `GET` | `/api/download/latest-installer` | Public (Read-only) | Redirects `302` to latest GitHub release Windows `.exe` installer asset. |
 | `GET` | `/api/devices` | Public (Read-only) | Lists active devices from heartbeat map with 5-minute online status. |
 | `POST` | `/api/devices/heartbeat` | Public (Device telemetry) | Registers/updates terminal heartbeat metadata. |
 | `GET` | `/api/devices/authorized` | Public (Read-only) | Lists `authorizedDevicesMap` along with `installationId` and `primaryDeviceId`. |
 | `POST` | `/api/devices/authorize` | Super Admin (`FULL_ACCESS` / Super Admin PIN) | Rejects `REVOKED`/`PENDING` devices. Authorizes or marks pending a terminal `deviceId`. |
 | `POST` | `/api/devices/revoke` | Super Admin (`FULL_ACCESS` / Super Admin PIN) | Rejects `REVOKED`/`PENDING` devices. Blocks revoking `primaryDeviceId`; disconnects live WebSockets for revoked device. |
 | `POST` | `/api/terminal/fresh-install` | Non-revoked device | Binds `primaryDeviceId` and Super Admin `JPMP-002` to the installing workstation. |
-| `POST` | `/api/reset-everything` | Super Admin (`FULL_ACCESS` / Super Admin PIN) | Rejects `REVOKED`/`PENDING` devices. Requires `confirmed: true`. Advances `systemResetVersion`, wipes operational collections, and broadcasts `GLOBAL_RESET`. |
-| `POST` | `/api/reset-database` | Super Admin (`FULL_ACCESS` / Super Admin PIN) | Alias for `/api/reset-everything`. |
 | `GET` | `/api/admin/audit-logs` | Super Admin (`FULL_ACCESS` / Super Admin PIN) | Rejects `REVOKED`/`PENDING` devices. Filterable by `dateFrom`, `dateTo`, `user`, `recordType`, `action`, `q`, and `limit`. |
 | `GET` | `/api/admin/reconcile-report` | Super Admin (`FULL_ACCESS` / Super Admin PIN) | Returns the latest `docs/reconcile-report.json` ledger comparison (runs reconciliation if none exists yet). |
 | `POST` | `/api/admin/reconcile` | Super Admin (`FULL_ACCESS` / Super Admin PIN) | Runs stock-to-movement reconciliation immediately and writes mismatches to `docs/reconcile-report.json`. |

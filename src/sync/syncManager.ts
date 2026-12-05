@@ -25,8 +25,10 @@ export function computeSignedStockDelta(
   explicitDelta?: number
 ): number {
   let delta = Number(explicitDelta !== undefined ? explicitDelta : quantity) || 0;
+  // SALE: legacy type, kept for totals
   if (['SALE', 'PURCHASE_RETURN', 'ADJUSTMENT_OUT', 'TRANSFER_OUT'].includes(type)) {
     if (delta > 0) delta = -delta;
+  // PURCHASE, SALE_RETURN: legacy type, kept for totals
   } else if (['PURCHASE', 'SALE_RETURN', 'ADJUSTMENT_IN', 'TRANSFER_IN'].includes(type)) {
     if (delta < 0) delta = Math.abs(delta);
   }

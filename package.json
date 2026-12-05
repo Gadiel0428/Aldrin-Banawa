@@ -8,7 +8,6 @@
     "dev": "tsx server.ts",
     "build": "node scripts/clean.js && node scripts/write-build-info.js && vite build && esbuild server.ts --bundle --platform=node --format=cjs --external:vite --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
-    "preview": "vite preview",
     "clean": "node scripts/clean.js",
     "lint": "tsc --noEmit && tsc -p tsconfig.strict-modules.json --noEmit",
     "test": "vitest run",
@@ -16,8 +15,6 @@
     "db:wipe-accounts": "tsx scripts/wipe-operator-accounts.ts",
     "db:reset-brandnew": "tsx scripts/reset-brandnew.ts",
     "db:archive": "tsx scripts/archive-data.ts",
-    "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:3000 && electron .\"",
-    "build:win": "npm run build && electron-builder --win --x64",
     "dist:exe": "npm run build && electron-builder --win --x64"
   },
   "build": {

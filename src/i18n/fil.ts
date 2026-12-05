@@ -1607,7 +1607,7 @@ export const fil: TranslationDict = {
     "codeLabelCustomer": "Customer Code *",
     "codeLabelSupplier": "Supplier Code *",
     "codeLabelLocation": "Location / Bin Code *",
-    "codePlaceholderPreset": "e.g. RAW-ABS-001",
+    "codePlaceholderPreset": "e.g. ITEM-001",
     "codePlaceholderCategory": "e.g. CAT-RAW-01",
     "codePlaceholderCustomer": "e.g. CUST-001",
     "codePlaceholderSupplier": "e.g. SUP-CHEM-01",

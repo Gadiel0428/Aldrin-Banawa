@@ -66,7 +66,7 @@ import {
   InventoryMatrixFeature
 } from './features/stock';
 import { useIssuanceActions, IssuanceFeature } from './features/issuance';
-import { useDeliveryActions, DeliveryFeature, EnvironmentalFeature } from './features/delivery';
+import { useDeliveryActions, DeliveryFeature } from './features/delivery';
 import {
   useAccountActions,
   canAccessAdminModules,
@@ -829,7 +829,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
       case 'recycling': return t('pageTitles.recycling');
       case 'issuance': return t('pageTitles.issuance');
       case 'delivery': return t('pageTitles.delivery');
-      case 'environmental': return t('pageTitles.environmental');
       case 'master-registry': return t('pageTitles.masterRegistry');
       case 'accounts': return t('pageTitles.accounts');
       case 'audit': return t('pageTitles.audit');
@@ -838,7 +837,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
     }
   };
 
-  const hasRealCapacityData = false;
   const hasMultipleWarehouses = false;
   const isAdminSession = canAccessAdminModules(currentPermission, currentEmployeeId, currentUser, currentRole);
   const isSuperAdminFlag = currentPermission === 'FULL_ACCESS' || currentEmployeeId === 'JPMP-002';
@@ -1472,18 +1470,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
               <Truck className="h-4 w-4 shrink-0" /> {t('nav.delivery')}
             </button>
 
-            {hasRealCapacityData && (
-              <button
-                onClick={() => setView('environmental')}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-3 transition-all duration-300 cursor-pointer ${
-                  view === 'environmental'
-                    ? 'bg-indigo-600/95 text-white font-semibold shadow-lg shadow-indigo-600/25 border border-indigo-400/30 backdrop-blur-md'
-                    : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100 font-medium'
-                }`}
-              >
-                <Boxes className="h-4 w-4 shrink-0" /> {t('nav.environmental')}
-              </button>
-            )}
 
             {hasMultipleWarehouses && (
               <button
@@ -1707,9 +1693,7 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
                   forkliftChecks={forkliftChecks}
                   setView={setView}
                   activeUsers={activeUsers}
-                  chatMessages={chatMessages}
                   currentUser={currentUser}
-                  sendChatMessage={sendChatMessage}
                   registeredUsers={registeredUsers}
                   isSuperAdmin={isSuperAdminFlag}
                   canEdit={canEditFlag}
@@ -1808,27 +1792,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
                 />
               )}
 
-              {view === 'environmental' && (
-                <EnvironmentalFeature
-                  envLogs={envLogs}
-                  onAddEnvLog={deliveryActions.handleAddEnvLog}
-                  onClearEnvLogs={deliveryActions.handleClearEnvLogs}
-                  onDeleteEnvLog={deliveryActions.handleDeleteEnvLog}
-                  registries={registries}
-                  onRegisterLocation={masterDataActions.handleRegisterMasterItem}
-                  onUpdateLocation={(id, data) => {
-                    const existing = registries.find(r => r.id === id);
-                    if (existing) {
-                      masterDataActions.handleUpdateMasterItem({ ...existing, ...data });
-                    }
-                  }}
-                  onDeleteLocation={masterDataActions.handleDeleteMasterItem}
-                  currentUserRole={currentRole}
-                  currentUser={currentUser}
-                  isSuperAdmin={currentPermission === 'FULL_ACCESS' || currentRole?.toUpperCase().includes('SUPER') || currentRole?.toUpperCase().includes('SYSTEM')}
-                  canEdit={canEditFlag}
-                />
-              )}
 
               {view === 'inventory-matrix' && <InventoryMatrixFeature />}
 

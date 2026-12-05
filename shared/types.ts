@@ -345,9 +345,9 @@ export interface ActivePresenceUser {
 }
 
 export type StockMovementType =
-  | 'PURCHASE'          // Receiving incoming goods (+qty)
-  | 'SALE'              // Material issuance / outbound (-qty)
-  | 'SALE_RETURN'       // Customer / Production return to warehouse (+qty)
+  | 'PURCHASE'          // legacy type, kept for totals (Receiving incoming goods +qty)
+  | 'SALE'              // legacy type, kept for totals (Material issuance / outbound -qty)
+  | 'SALE_RETURN'       // legacy type, kept for totals (Customer / Production return to warehouse +qty)
   | 'PURCHASE_RETURN'   // Reject / Return to supplier (-qty)
   | 'ADJUSTMENT_IN'     // Physical count surplus / stock correction (+qty)
   | 'ADJUSTMENT_OUT'    // Scrap / damage / cycle count deficit (-qty)
