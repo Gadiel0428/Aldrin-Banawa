@@ -276,7 +276,11 @@ export default function DeliveryModule({
     (d.pickingListNumber || '').toLowerCase().includes(q) ||
     (d.poNumber || '').toLowerCase().includes(q) ||
     (d.modelName || '').toLowerCase().includes(q) ||
-    (d.partCode || '').toLowerCase().includes(q)
+    (d.partCode || '').toLowerCase().includes(q) ||
+    (d.gatePassNumber || '').toLowerCase().includes(q) ||
+    (d.wayBill || '').toLowerCase().includes(q) ||
+    (d.drNumber || '').toLowerCase().includes(q) ||
+    (d.salesInvoice || '').toLowerCase().includes(q)
   );
 
   return (
@@ -652,7 +656,7 @@ export default function DeliveryModule({
                                   <ChevronRight className="h-3.5 w-3.5" />
                                 )}
                               </button>
-                              <span>{d.gatePassNumber}</span>
+                              <span>{d.wayBill || d.gatePassNumber}</span>
                             </div>
                           </td>
                           <td className="p-4 text-slate-600 font-mono">{d.date}</td>
@@ -710,11 +714,6 @@ export default function DeliveryModule({
                             ) : (
                               <div className="text-slate-400 italic">{t('delivery.noSalesInvoice')}</div>
                             )}
-                            {d.wayBill ? (
-                              <div className="font-mono text-slate-400 font-medium">Waybill: {d.wayBill}</div>
-                            ) : (
-                              <div className="text-slate-400 italic">{t('delivery.noWaybillAssigned')}</div>
-                            )}
                           </td>
                           <td className="p-4">
                             {d.status === 'PREPARING' ? (
@@ -766,7 +765,7 @@ export default function DeliveryModule({
                                   if (!isSuperAdmin) return;
                                   setConfirmAction({
                                     title: t('delivery.deleteDeliveryTitle'),
-                                    message: t('delivery.deleteDeliveryMsg', { id: d.gatePassNumber, modelName: d.modelName }),
+                                    message: t('delivery.deleteDeliveryMsg', { id: d.wayBill || d.gatePassNumber, modelName: d.modelName }),
                                     confirmLabel: t('delivery.confirmYesDeleteShipment'),
                                     confirmVariant: 'danger',
                                     onConfirm: () => onDeleteDelivery?.(d.id)
@@ -820,7 +819,7 @@ export default function DeliveryModule({
                                         <div>
                                           <div className="flex items-center gap-2">
                                             <span className="text-sm font-bold text-slate-900">
-                                              {t('delivery.cardGatePassColon')} <span className="font-mono text-indigo-600">{d.gatePassNumber}</span>
+                                              {t('delivery.cardGatePassColon')} <span className="font-mono text-indigo-600">{d.wayBill || d.gatePassNumber}</span>
                                             </span>
                                             <span className="text-xs text-slate-400 font-mono">({d.id})</span>
                                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -1346,7 +1345,7 @@ export default function DeliveryModule({
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <div>
                   <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <Edit className="h-4 w-4 text-indigo-600" /> {t('delivery.editDeliveryTitle', { id: editingDelivery.gatePassNumber })}
+                    <Edit className="h-4 w-4 text-indigo-600" /> {t('delivery.editDeliveryTitle', { id: editingDelivery.wayBill || editingDelivery.gatePassNumber })}
                   </h4>
                   <p className="text-[11px] text-slate-500">{t('delivery.editSubtitle')}</p>
                 </div>

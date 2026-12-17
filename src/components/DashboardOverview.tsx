@@ -244,7 +244,7 @@ export default function DashboardOverview({
       id: d.id ? `del-${d.id}` : `del-${d.gatePassNumber || 'gp'}-${d.date || 'nodate'}-${idx}`,
       type: 'DELIVERY',
       title: `Dispatched ${formatQuantityWithUnit(d.quantity, d.unit)} (${d.modelName})`,
-      meta: `Gate Pass: ${d.gatePassNumber} | Status: ${d.status}`,
+      meta: `Gate Pass / Waybill: ${d.wayBill || d.gatePassNumber} | Status: ${d.status}`,
       date: d.date,
       badgeColor: 'bg-purple-50 text-purple-700 border-purple-200'
     }))

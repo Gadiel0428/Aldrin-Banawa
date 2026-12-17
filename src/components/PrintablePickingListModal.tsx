@@ -986,7 +986,7 @@ export default function PrintablePickingListModal({
                     <table className="w-full text-left border-collapse text-[11px] border border-slate-300">
                       <thead>
                         <tr className="bg-slate-100 text-slate-900 font-bold border-b border-slate-300 uppercase">
-                          <th className="p-2 border-r border-slate-300">Gate Pass #</th>
+                          <th className="p-2 border-r border-slate-300">Gate Pass / Waybill #</th>
                           <th className="p-2 border-r border-slate-300 font-mono">Date</th>
                           <th className="p-2 border-r border-slate-300 font-mono">Picking List</th>
                           <th className="p-2 border-r border-slate-300">Cust PO #</th>
@@ -1001,7 +1001,7 @@ export default function PrintablePickingListModal({
                           const rowUnit = resolveMasterDataUnit(d, registries, stocks);
                           return (
                           <tr key={d.id} className="hover:bg-slate-50">
-                            <td className="p-2 border-r border-slate-200 font-mono font-bold text-slate-900">{d.gatePassNumber}</td>
+                            <td className="p-2 border-r border-slate-200 font-mono font-bold text-slate-900">{d.wayBill || d.gatePassNumber}</td>
                             <td className="p-2 border-r border-slate-200 font-mono text-slate-700">{d.date}</td>
                             <td className="p-2 border-r border-slate-200 font-mono text-indigo-900 font-bold">{d.pickingListNumber}</td>
                             <td className="p-2 border-r border-slate-200 font-mono text-slate-700">{d.poNumber}</td>

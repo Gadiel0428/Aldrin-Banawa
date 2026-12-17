@@ -801,8 +801,8 @@ export default function QuickRecordLookupModal({
                                 })()}
                               </div>
                               <div>
-                                <span className="text-[10px] text-slate-400 font-mono block">GATE PASS</span>
-                                <span className="text-slate-300 truncate block">{item.gatePassNumber || 'N/A'}</span>
+                                <span className="text-[10px] text-slate-400 font-mono block">GATE PASS / WAYBILL</span>
+                                <span className="text-slate-300 truncate block">{item.wayBill || item.gatePassNumber || 'N/A'}</span>
                               </div>
                               <div>
                                 <span className="text-[10px] text-slate-400 font-mono block">PREPARED BY</span>
