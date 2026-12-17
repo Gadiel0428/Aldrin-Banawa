@@ -140,24 +140,38 @@ export function resolveRequestAuthContext(
     };
   }
 
-  let boundEmpId = "";
-  if (deviceRecord && deviceRecord.status === "AUTHORIZED") {
-    boundEmpId = String(
+  const meta = mapRequestMetaFromApi(req, explicitDeviceId);
+  const headerEmployeeId = String(
+    req.headers["x-employee-id"] ||
+      req.headers["x-user-employee-id"] ||
+      req.body?.requesterEmployeeId ||
+      ""
+  )
+    .trim()
+    .toUpperCase();
+  const tokenEmployeeId = String(tokenSess?.employeeId || "").trim().toUpperCase();
+  const explicitEmployeeId = (headerEmployeeId || String(meta.employeeId || "").trim().toUpperCase());
+
+  let resolvedEmpId = "";
+  if (tokenEmployeeId) {
+    resolvedEmpId = tokenEmployeeId;
+  } else if (deviceRecord && deviceRecord.status === "AUTHORIZED") {
+    resolvedEmpId = String(
       deviceRecord.boundEmployeeId ||
+        explicitEmployeeId ||
         deviceRecord.employeeId ||
         (deviceRecord.isPrimaryAdminDevice ? "JPMP-002" : "") ||
-        tokenSess?.employeeId ||
         ""
     )
       .trim()
       .toUpperCase();
-  } else if (tokenSess) {
-    boundEmpId = String(tokenSess.employeeId || "").trim().toUpperCase();
+  } else if (explicitEmployeeId) {
+    resolvedEmpId = explicitEmployeeId;
   }
 
-  const account = boundEmpId
+  const account = resolvedEmpId
     ? ctx.state.registeredUsers.find(
-        (u: RegisteredAccount) => (u.employeeId || "").toUpperCase().trim() === boundEmpId
+        (u: RegisteredAccount) => (u.employeeId || "").toUpperCase().trim() === resolvedEmpId
       )
     : undefined;
 
@@ -184,7 +198,7 @@ export function resolveRequestAuthContext(
     deviceRecord,
     account,
     permission,
-    employeeId: account?.employeeId || boundEmpId,
+    employeeId: account?.employeeId || resolvedEmpId,
     authenticated,
   };
 }
@@ -199,6 +213,57 @@ export function rejectIfDeviceRevokedHttp(
   if (isDeviceRevoked(ctx, devId)) {
     closeDeviceSockets(ctx, devId, "DEVICE_REVOKED");
     res.status(403).json({ error: "DEVICE_REVOKED" });
+    return true;
+  }
+  return false;
+}
+
+export function rejectIfDeviceBoundToOtherHttp(
+  ctx: ServerContext,
+  req: Request,
+  res: Response,
+  explicitDeviceId?: string
+): boolean {
+  const devId =
+    explicitDeviceId !== undefined
+      ? String(explicitDeviceId || "").trim()
+      : extractDeviceIdFromHttp(req);
+  if (!devId) return false;
+  const deviceRecord = ctx.authorizedDevicesMap.get(devId);
+  if (!deviceRecord || deviceRecord.status !== "AUTHORIZED") {
+    return false;
+  }
+
+  const boundEmpUpper = String(deviceRecord.boundEmployeeId || "").trim().toUpperCase();
+  // Unbound existing devices remain usable until next sign-in so nobody is locked out on upgrade.
+  if (!boundEmpUpper) {
+    return false;
+  }
+
+  const token = extractBearerToken(req);
+  const tokenSess = token ? ctx.sessionTokensMap.get(token) : undefined;
+  if (tokenSess) {
+    const tokenEmpUpper = String(tokenSess.employeeId || "").trim().toUpperCase();
+    const tokenDevId = String(tokenSess.deviceId || "").trim();
+    if (tokenEmpUpper !== boundEmpUpper || (tokenDevId && tokenDevId !== devId)) {
+      res.status(403).json({ error: "DEVICE_BOUND_TO_OTHER_OPERATOR" });
+      return true;
+    }
+    return false;
+  }
+
+  const meta = mapRequestMetaFromApi(req, explicitDeviceId);
+  const headerEmpUpper = String(
+    req.headers["x-employee-id"] ||
+      req.headers["x-user-employee-id"] ||
+      req.body?.requesterEmployeeId ||
+      ""
+  )
+    .trim()
+    .toUpperCase();
+  const explicitEmpUpper = headerEmpUpper || String(meta.employeeId || "").trim().toUpperCase();
+  if (!explicitEmpUpper || explicitEmpUpper !== boundEmpUpper) {
+    res.status(403).json({ error: "DEVICE_BOUND_TO_OTHER_OPERATOR" });
     return true;
   }
   return false;

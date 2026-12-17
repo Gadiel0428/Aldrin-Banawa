@@ -38,6 +38,8 @@ import {
 } from 'lucide-react';
 import { MaterialStockItem, MaterialType, getCustomerForPart, ReceivingRecord, IssuanceRecord, ReturnRecord, MasterRegistryItem, FifoColorsMap, FifoMonthColor } from '../types';
 import { FIFO_COLORS_BY_MONTH, DEFAULT_FIFO_COLORS_BY_MONTH, FIFO_COLOR_PRESETS, resolveFifoColor, getFifoColorForDate, normalizeFifoColor } from '../data';
+import { formatStatusLabel, isQuarantineStatus, isRejectedStatus, NEW_RECORD_STOCK_STATUSES } from '../lib/statusLabels';
+import { formatUnitDisplay } from '../lib/displayAliases';
 import { ConfirmModal, ConfirmActionConfig } from './ConfirmModal';
 import { LotLabelModal } from './LotLabelModal';
 import { ExportMenu } from './ExportMenu';
@@ -54,6 +56,7 @@ import {
 } from '../../shared/units';
 import { computeStockAlerts } from '../utils/stockAlerts';
 import { useI18n } from '../i18n';
+import { getActiveLocationOptions } from '../../shared/masterLocations';
 
 interface StockFIFOControlProps {
   stocks: MaterialStockItem[];
@@ -274,7 +277,7 @@ export default function StockFIFOControl({
         ? true
         : selectedStatus === 'MISSING_UNIT'
         ? unitInfo.isMissing
-        : item.status === selectedStatus;
+        : formatStatusLabel(item.status) === selectedStatus;
     
     const itemCustomer = item.customer || getCustomerForPart(item.partCode, item.description);
     const matchesCustomer = !hasCustomers || selectedCustomer === 'ALL' || itemCustomer === selectedCustomer;
@@ -342,7 +345,7 @@ export default function StockFIFOControl({
           break;
         }
         case 'status': {
-          result = (a.status || '').localeCompare(b.status || '');
+          result = formatStatusLabel(a.status).localeCompare(formatStatusLabel(b.status));
           break;
         }
         default:
@@ -391,7 +394,7 @@ export default function StockFIFOControl({
       `"${(item.fifoColor || '').replace(/"/g, '""')}"`,
       `"${(item.receivedDate || '').replace(/"/g, '""')}"`,
       `"${(item.expirationDate || 'N/A').replace(/"/g, '""')}"`,
-      `"${(item.status || '').replace(/"/g, '""')}"`,
+      `"${formatStatusLabel(item.status).replace(/"/g, '""')}"`,
       item.resinSackRisk ? 'YES (Risk)' : 'NO'
     ];
     });
@@ -409,8 +412,15 @@ export default function StockFIFOControl({
     URL.revokeObjectURL(url);
   };
 
+  const activeLocations = useMemo(() => getActiveLocationOptions(registries), [registries]);
+
   return (
     <div className="space-y-6" id="stock-fifo-control">
+      <datalist id="stock-locations-list">
+        {activeLocations.map(loc => (
+          <option key={loc.id} value={loc.name} />
+        ))}
+      </datalist>
       {/* Official Header Banner matching Dashboard Overview */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 p-5 rounded-2xl shadow-md border border-slate-800 flex flex-col md:flex-row md:justify-between md:items-center gap-4 text-white">
         <div>
@@ -624,7 +634,7 @@ export default function StockFIFOControl({
               <option value="ALL">{t('stocks.filterAllStatuses')}</option>
               <option value="APPROVED">{t('stocks.statusApproved')}</option>
               <option value="QUARANTINE">{t('stocks.statusQuarantine')}</option>
-              <option value="HOLD">{t('stocks.statusHold')}</option>
+              <option value="REJECTED">REJECTED</option>
               <option value="MISSING_UNIT">{t('stocks.statusMissingUnit')}</option>
             </select>
           </div>
@@ -756,14 +766,14 @@ export default function StockFIFOControl({
               >
                 <option value="">{t('stocks.manualSelectUomOpt')}</option>
                 {getAllSelectUomOptions(newUnit).map(u => (
-                  <option key={u} value={u}>{u}</option>
+                  <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                 ))}
               </select>
             </div>
             <div>
               <label className="block text-[10px] font-semibold text-slate-500 mb-1">{t('stocks.manualLocationLabel')}</label>
               <input 
-                type="text" required placeholder={t('stocks.manualLocationPlaceholder')} value={newLocation}
+                type="text" required list="stock-locations-list" placeholder={t('stocks.manualLocationPlaceholder')} value={newLocation}
                 onChange={e => setNewLocation(e.target.value)}
                 className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs"
               />
@@ -847,7 +857,7 @@ export default function StockFIFOControl({
                         : 'bg-slate-50 text-slate-800 border-slate-200'
                     }`}
                   >
-                    {bucket.total.toLocaleString()} {bucket.isMissing ? t('common.missingUnit') : bucket.displayUnit}
+                    {bucket.total.toLocaleString()} {bucket.isMissing ? t('common.missingUnit') : formatUnitDisplay(bucket.displayUnit)}
                     <span className="ml-1 text-[10px] font-normal text-slate-500">({bucket.count})</span>
                   </span>
                 ))}
@@ -1052,7 +1062,7 @@ export default function StockFIFOControl({
                       qty: r.quantity,
                       unit: rUnit.unit || itemUnitInfo.unit,
                       party: r.supplierOrDept || r.vendorSupplier || 'External Supplier',
-                      status: r.iqcStatus === 'APPROVED_IQC' ? 'IQC APPROVED' : r.iqcStatus === 'REJECTED_IQC' ? 'IQC REJECTED' : (r.iqcStatus || 'RECEIVED'),
+                      status: r.iqcStatus === 'APPROVED_IQC' ? 'IQC APPROVED' : formatStatusLabel(r.iqcStatus || 'RECEIVED'),
                       details: `Lot: ${r.lotNumber || item.lotNumber} • Loc: ${r.location || item.location}`
                     };
                   }),
@@ -1080,7 +1090,7 @@ export default function StockFIFOControl({
                       qty: ret.quantity,
                       unit: retUnit.unit || itemUnitInfo.unit,
                       party: ret.department || 'Department Return',
-                      status: ret.status,
+                      status: formatStatusLabel(ret.status),
                       details: `Cond: ${ret.condition} • Reason: ${ret.reason || 'Excess Return'}`
                     };
                   })
@@ -1155,7 +1165,7 @@ export default function StockFIFOControl({
                             <span className="text-[9px] font-bold text-indigo-700 uppercase block mb-1">{t('stocks.bomComponentsTitle')} ({item.bom.length})</span>
                             <div className="space-y-1 max-h-[80px] overflow-y-auto pr-1">
                               {item.bom.map((b: any, idx: number) => {
-                                const bUnit = normalizeUnitCode(b.unit) || t('common.missingUnit');
+                                const bUnit = formatUnitDisplay(normalizeUnitCode(b.unit)) || t('common.missingUnit');
                                 return (
                                   <div key={idx} className="flex justify-between items-center text-[9px] font-mono text-slate-600 leading-tight">
                                     <span className="truncate max-w-[110px]" title={`${b.partCode}: ${b.description}`}>{b.partCode}</span>
@@ -1175,12 +1185,12 @@ export default function StockFIFOControl({
                               {t('common.missingUnit')}
                             </span>
                           ) : (
-                            itemUnitInfo.unit
+                            formatUnitDisplay(itemUnitInfo.unit)
                           )}
                         </div>
                         {typeof item.reorderMin === 'number' && item.reorderMin > 0 && item.quantity <= item.reorderMin && (
                           <span className="inline-block bg-rose-100 text-rose-800 text-[9px] font-bold px-1.5 py-0.5 rounded border border-rose-200 mt-1 font-sans">
-                            ⚠️ {t('stocks.lowStockBadge', { min: item.reorderMin, unit: itemUnitInfo.unit || t('common.missingUnit') })}
+                            ⚠️ {t('stocks.lowStockBadge', { min: item.reorderMin, unit: formatUnitDisplay(itemUnitInfo.unit) || t('common.missingUnit') })}
                           </span>
                         )}
                       </td>
@@ -1221,15 +1231,19 @@ export default function StockFIFOControl({
                       <td className="p-4">
                         {item.status === 'APPROVED' ? (
                           <span className="bg-emerald-50 text-emerald-700 px-2 py-1 rounded font-bold text-[9px] border border-emerald-100">
-                            {t('stocks.statusApproved')}
+                            {formatStatusLabel(item.status)}
                           </span>
-                        ) : item.status === 'QUARANTINE' ? (
+                        ) : isQuarantineStatus(item.status) ? (
                           <span className="bg-rose-50 text-rose-700 px-2 py-1 rounded font-bold text-[9px] border border-rose-100">
-                            {t('stocks.statusQuarantine')}
+                            {formatStatusLabel(item.status)}
+                          </span>
+                        ) : isRejectedStatus(item.status) ? (
+                          <span className="bg-rose-50 text-rose-700 px-2 py-1 rounded font-bold text-[9px] border border-rose-100">
+                            {formatStatusLabel(item.status)}
                           </span>
                         ) : (
                           <span className="bg-amber-50 text-amber-700 px-2 py-1 rounded font-bold text-[9px] border border-amber-100">
-                            {t('stocks.statusHold')}
+                            {formatStatusLabel(item.status)}
                           </span>
                         )}
                       </td>
@@ -1450,18 +1464,18 @@ export default function StockFIFOControl({
                                       {t('common.missingUnit')}
                                     </span>
                                   ) : (
-                                    <span className="text-xs font-mono font-semibold text-slate-500">{itemUnitInfo.unit}</span>
+                                    <span className="text-xs font-mono font-semibold text-slate-500">{formatUnitDisplay(itemUnitInfo.unit)}</span>
                                   )}
                                 </div>
                                 <div className="text-[11px] text-slate-500 flex items-center gap-1 pt-1 border-t border-slate-100">
                                   {typeof item.reorderMin === 'number' && item.reorderMin > 0 ? (
                                     item.quantity <= item.reorderMin ? (
                                       <span className="text-rose-600 font-bold flex items-center gap-1">
-                                        <AlertTriangle className="h-3 w-3" /> {t('stocks.belowSafetyMin', { min: item.reorderMin, unit: itemUnitInfo.unit || t('common.missingUnit') })}
+                                        <AlertTriangle className="h-3 w-3" /> {t('stocks.belowSafetyMin', { min: item.reorderMin, unit: formatUnitDisplay(itemUnitInfo.unit) || t('common.missingUnit') })}
                                       </span>
                                     ) : (
                                       <span className="text-emerald-600 font-medium flex items-center gap-1">
-                                        <CheckCircle2 className="h-3 w-3" /> {t('stocks.safeLevel', { min: item.reorderMin, unit: itemUnitInfo.unit || t('common.missingUnit') })}
+                                        <CheckCircle2 className="h-3 w-3" /> {t('stocks.safeLevel', { min: item.reorderMin, unit: formatUnitDisplay(itemUnitInfo.unit) || t('common.missingUnit') })}
                                       </span>
                                     )
                                   ) : (
@@ -1504,9 +1518,9 @@ export default function StockFIFOControl({
                                     {daysLeft !== null ? (daysLeft <= 0 ? `⚠️ ${t('stocks.shelfLifeExpired')}` : t('stocks.daysLeft', { days: daysLeft })) : t('stocks.permanentShelf')}
                                   </span>
                                   <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                    item.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : item.status === 'QUARANTINE' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
+                                    item.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : (isQuarantineStatus(item.status) || isRejectedStatus(item.status)) ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
                                   }`}>
-                                    {item.status === 'APPROVED' ? t('stocks.statusApproved') : item.status === 'QUARANTINE' ? t('stocks.statusQuarantine') : t('stocks.statusHold')}
+                                    {formatStatusLabel(item.status)}
                                   </span>
                                 </div>
                               </div>
@@ -1517,15 +1531,15 @@ export default function StockFIFOControl({
                                 <div className="grid grid-cols-3 gap-1 text-center font-mono">
                                   <div className="bg-emerald-50/70 p-1 rounded border border-emerald-100">
                                     <div className="text-[9px] text-emerald-700 font-semibold">{t('stocks.flowInRecv')}</div>
-                                    <div className="text-xs font-bold text-emerald-800">+{totalReceivedQty} {itemUnitInfo.unit || t('common.missingUnit')}</div>
+                                    <div className="text-xs font-bold text-emerald-800">+{totalReceivedQty} {formatUnitDisplay(itemUnitInfo.unit) || t('common.missingUnit')}</div>
                                   </div>
                                   <div className="bg-blue-50/70 p-1 rounded border border-blue-100">
                                     <div className="text-[9px] text-blue-700 font-semibold">{t('stocks.flowOutIssue')}</div>
-                                    <div className="text-xs font-bold text-blue-800">-{totalIssuedQty} {itemUnitInfo.unit || t('common.missingUnit')}</div>
+                                    <div className="text-xs font-bold text-blue-800">-{totalIssuedQty} {formatUnitDisplay(itemUnitInfo.unit) || t('common.missingUnit')}</div>
                                   </div>
                                   <div className="bg-amber-50/70 p-1 rounded border border-amber-100">
                                     <div className="text-[9px] text-amber-700 font-semibold">{t('stocks.flowRet')}</div>
-                                    <div className="text-xs font-bold text-amber-800">+{totalReturnedQty} {itemUnitInfo.unit || t('common.missingUnit')}</div>
+                                    <div className="text-xs font-bold text-amber-800">+{totalReturnedQty} {formatUnitDisplay(itemUnitInfo.unit) || t('common.missingUnit')}</div>
                                   </div>
                                 </div>
                                 <div className="text-[10px] text-slate-400 text-right pt-0.5">{t('stocks.logTransactionsCount', { count: historyEvents.length })}</div>
@@ -1540,11 +1554,11 @@ export default function StockFIFOControl({
                                     <Layers className="h-3.5 w-3.5 text-indigo-600" />
                                     {t('stocks.bomSubcomponentsTitle')} ({item.bom.length})
                                   </span>
-                                  <span className="text-[10px] font-mono text-slate-400">{t('stocks.requiredPerUnit', { qty: 1, unit: itemUnitInfo.unit || t('common.unit') })}</span>
+                                  <span className="text-[10px] font-mono text-slate-400">{t('stocks.requiredPerUnit', { qty: 1, unit: formatUnitDisplay(itemUnitInfo.unit) || t('common.unit') })}</span>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
                                   {item.bom.map((b: any, idx: number) => {
-                                    const bUnit = normalizeUnitCode(b.unit) || t('common.missingUnit');
+                                    const bUnit = formatUnitDisplay(normalizeUnitCode(b.unit)) || t('common.missingUnit');
                                     return (
                                       <div key={idx} className="p-2 bg-slate-50/80 border border-slate-200 rounded-lg text-xs flex justify-between items-center">
                                         <div>
@@ -1639,12 +1653,12 @@ export default function StockFIFOControl({
                                           <td className={`p-2.5 text-right font-mono font-bold ${
                                             ev.type === 'RECEIVING' ? 'text-emerald-700' : ev.type === 'ISSUANCE' ? 'text-blue-700' : 'text-amber-700'
                                           }`}>
-                                            {ev.type === 'RECEIVING' || ev.type === 'RETURN' ? '+' : '-'}{ev.qty.toLocaleString()} {ev.unit || t('common.missingUnit')}
+                                            {ev.type === 'RECEIVING' || ev.type === 'RETURN' ? '+' : '-'}{ev.qty.toLocaleString()} {formatUnitDisplay(ev.unit) || t('common.missingUnit')}
                                           </td>
                                           <td className="p-2.5 text-slate-700 font-medium">{ev.party}</td>
                                           <td className="p-2.5">
                                             <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
-                                              {ev.status}
+                                              {formatStatusLabel(ev.status)}
                                             </span>
                                           </td>
                                           <td className="p-2.5 text-[10px] text-slate-500 font-mono">{ev.details}</td>
@@ -1833,7 +1847,7 @@ export default function StockFIFOControl({
                   >
                     <option value="">{t('stocks.manualSelectUomOpt')}</option>
                     {getAllSelectUomOptions(editingStockItem.unit).map(u => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                 </div>
@@ -1852,6 +1866,7 @@ export default function StockFIFOControl({
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">{t('stocks.editLocationLabel')}</label>
                   <input 
                     type="text" 
+                    list="stock-locations-list"
                     value={editingStockItem.location}
                     onChange={e => setEditingStockItem({ ...editingStockItem, location: e.target.value })}
                     className="w-full border border-slate-200 px-3 py-1.5 rounded focus:ring-1 focus:ring-indigo-500"
@@ -1877,13 +1892,15 @@ export default function StockFIFOControl({
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">{t('stocks.editQcStatusLabel')}</label>
                   <select 
-                    value={editingStockItem.status}
+                    value={formatStatusLabel(editingStockItem.status)}
                     onChange={e => setEditingStockItem({ ...editingStockItem, status: e.target.value as any })}
                     className="w-full border border-slate-200 px-3 py-1.5 rounded focus:ring-1 focus:ring-indigo-500 font-bold"
                   >
-                    <option value="APPROVED">{t('stocks.editQcApprovedOpt')}</option>
-                    <option value="QUARANTINE">{t('stocks.editQcQuarantineOpt')}</option>
-                    <option value="HOLD">{t('stocks.editQcHoldOpt')}</option>
+                    {NEW_RECORD_STOCK_STATUSES.map(statusOpt => (
+                      <option key={statusOpt} value={statusOpt}>
+                        {statusOpt}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1997,7 +2014,7 @@ export default function StockFIFOControl({
               qty: r.quantity,
               unit: resolveMasterDataUnit(r, registries, stocks).unit || historyStockUnitLabel,
               party: r.supplierOrDept || r.vendorSupplier || 'External Supplier',
-              status: r.iqcStatus === 'APPROVED_IQC' ? 'IQC APPROVED' : r.iqcStatus === 'REJECTED_IQC' ? 'IQC REJECTED' : r.iqcStatus,
+              status: r.iqcStatus === 'APPROVED_IQC' ? 'IQC APPROVED' : formatStatusLabel(r.iqcStatus),
               details: `Lot: ${r.lotNumber} • Location: ${r.location || 'Warehouse'}`
             })),
             ...matchedIssuances.map(i => ({
@@ -2019,7 +2036,7 @@ export default function StockFIFOControl({
               qty: ret.quantity,
               unit: resolveMasterDataUnit(ret, registries, stocks).unit || historyStockUnitLabel,
               party: ret.department || 'Department Return',
-              status: ret.status,
+              status: formatStatusLabel(ret.status),
               details: `Condition: ${ret.condition} • Reason: ${ret.reason}`
             }))
           ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -2033,7 +2050,7 @@ export default function StockFIFOControl({
               e.qty,
               `"${e.unit}"`,
               `"${e.party.replace(/"/g, '""')}"`,
-              `"${e.status.replace(/"/g, '""')}"`,
+              `"${formatStatusLabel(e.status).replace(/"/g, '""')}"`,
               `"${historyStockItem.lotNumber}"`,
               `"${e.details.replace(/"/g, '""')}"`
             ]);
@@ -2184,12 +2201,12 @@ export default function StockFIFOControl({
                                   <td className="p-2.5 font-mono text-[11px] text-slate-800 font-semibold">{evt.date}</td>
                                   <td className="p-2.5 font-mono text-indigo-900 font-bold">{evt.refNumber}</td>
                                   <td className="p-2.5 text-right font-bold text-slate-900">
-                                    {evt.type === 'ISSUANCE' ? `-${evt.qty}` : `+${evt.qty}`} {evt.unit}
+                                    {evt.type === 'ISSUANCE' ? `-${evt.qty}` : `+${evt.qty}`} {formatUnitDisplay(evt.unit)}
                                   </td>
                                   <td className="p-2.5">{evt.party}</td>
                                   <td className="p-2.5">
                                     <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 font-mono text-[10px] rounded font-semibold border border-slate-200">
-                                      {evt.status}
+                                      {formatStatusLabel(evt.status)}
                                     </span>
                                   </td>
                                   <td className="p-2.5 text-[11px] text-slate-500">{evt.details}</td>

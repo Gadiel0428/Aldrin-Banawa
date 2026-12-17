@@ -29,7 +29,7 @@ export interface InventoryItem {
   location?: string;
   lot_number?: string;
   fifo_color?: string;
-  status?: 'APPROVED' | 'QUARANTINE' | 'HOLD';
+  status?: 'APPROVED' | 'QUARANTINE' | 'HOLD' | 'REJECTED' | 'QUARANTINED' | 'QUARANTINE_HOLD';
 }
 
 export interface InventorySummary {

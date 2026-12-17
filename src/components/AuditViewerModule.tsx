@@ -56,7 +56,7 @@ function getActionBadgeClasses(action: string): string {
   if (upper === 'DELETE' || upper === 'PURGE' || upper === 'DEVICE_REVOKED' || upper === 'GLOBAL_RESET') {
     return 'bg-rose-50 text-rose-700 border-rose-200';
   }
-  if (upper === 'STOCK_MOVEMENT' || upper === 'DEVICE_PENDING' || upper === 'DEVICE_UNBOUND' || upper === 'COMPROMISED_PIN_RESOLVED') {
+  if (upper === 'STOCK_MOVEMENT' || upper === 'DEVICE_PENDING' || upper === 'DEVICE_UNBOUND' || upper === 'DEVICE_REASSIGNED' || upper === 'COMPROMISED_PIN_RESOLVED') {
     return 'bg-amber-50 text-amber-800 border-amber-200';
   }
   if (upper.startsWith('PIN_') || upper === 'MAX_DEVICES_UPDATED' || upper === 'DATABASE_RESTORED' || upper === 'BACKUP_CREATED') {

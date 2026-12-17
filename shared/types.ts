@@ -84,7 +84,7 @@ export interface MaterialStockItem extends BaseRecordAudit {
   receivedDate: string; // YYYY-MM-DD
   expirationDate?: string; // YYYY-MM-DD
   fifoColor: string; // e.g. Magenta, Orange, Dark Green
-  status: 'APPROVED' | 'QUARANTINE' | 'HOLD';
+  status: 'APPROVED' | 'QUARANTINE' | 'HOLD' | 'REJECTED' | 'QUARANTINED' | 'QUARANTINE_HOLD';
   resinSackRisk?: boolean; // True to alert on potential mixing/broken resin sack risk
   shelfLifeDays?: number;
   bom?: BOMItem[];
@@ -140,8 +140,8 @@ export interface ReceivingRecord extends BaseRecordAudit {
   wayBill?: string;
   transferFormNumber?: string; // For internal WIP / FG (Transfer Slip / FG Transfer Form)
   supplierOrDept: string;
-  iqcStatus: 'PENDING_IQC' | 'APPROVED_IQC' | 'REJECTED_IQC' | 'NA';
-  status: 'DRAFT' | 'VERIFIED' | 'QUARANTINED';
+  iqcStatus: 'PENDING_IQC' | 'APPROVED_IQC' | 'REJECTED_IQC' | 'NA' | 'REJECT' | 'REJECTED' | 'QUARANTINE';
+  status: 'DRAFT' | 'VERIFIED' | 'QUARANTINED' | 'QUARANTINE' | 'REJECTED';
   fifoColorCode: string;
   bom?: BOMItem[];
   autoDeductBom?: boolean;
@@ -163,8 +163,8 @@ export interface ReturnRecord extends BaseRecordAudit {
   department: string;
   reason: string;
   condition: 'Good' | 'Damaged' | 'Contaminated' | 'Unidentified';
-  iqcEvaluation: 'APPROVED_IQC' | 'REJECTED_IQC' | 'PENDING_IQC';
-  status: 'PENDING' | 'APPROVED' | 'QUARANTINED';
+  iqcEvaluation: 'APPROVED_IQC' | 'REJECTED_IQC' | 'PENDING_IQC' | 'REJECTED' | 'QUARANTINE';
+  status: 'PENDING' | 'APPROVED' | 'QUARANTINED' | 'QUARANTINE' | 'REJECTED';
   returnSlipFormNumber: string;
   stockId?: string;
   movementIdempotencyKey?: string;

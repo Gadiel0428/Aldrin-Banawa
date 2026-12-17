@@ -27,6 +27,7 @@ import {
   groupQuantitiesByUnit,
   resolveMasterDataUnit,
 } from '../../shared/units';
+import { formatUnitDisplay } from '../lib/displayAliases';
 import { useI18n } from '../i18n';
 
 export type DocViewMode = 'OFFICIAL_DOC' | 'PICKING_LIST' | 'SUMMARY_LOG';
@@ -164,7 +165,7 @@ export default function PrintablePickingListModal({
     ? { unit: targetDelivery?.unit, partCode: targetDelivery?.partCode }
     : { unit: targetIssuance?.unit, partCode: targetIssuance?.partCode, lotNumber: targetIssuance?.lotNumber };
   const resolvedDocUnit = resolveMasterDataUnit(activeRecordForUnit, registries, stocks);
-  const uom = resolvedDocUnit.unit || MISSING_UNIT_LABEL;
+  const uom = formatUnitDisplay(resolvedDocUnit.unit) || MISSING_UNIT_LABEL;
 
   // Live editable signatories state with defaults
   const todayIso = new Date().toISOString().split('T')[0];
@@ -1014,7 +1015,7 @@ export default function PrintablePickingListModal({
                                 <span className="ml-1 px-1 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-300 text-[9px] font-bold">
                                   {MISSING_UNIT_LABEL}
                                 </span>
-                              ) : rowUnit.unit}
+                              ) : formatUnitDisplay(rowUnit.unit)}
                             </td>
                             <td className="p-2 border-r border-slate-200 font-mono text-[10px]">
                               <div>DR: {d.drNumber || 'N/A'}</div>

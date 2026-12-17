@@ -27,6 +27,8 @@ import {
   formatPrintErrorMessage
 } from '../utils/printDocument';
 import { ReceivingRecord, IssuanceRecord, MaterialStockItem, MasterRegistryItem } from '../types';
+import { formatStatusLabel } from '../lib/statusLabels';
+import { formatUnitDisplay } from '../lib/displayAliases';
 import { 
   filterReceivingAndIssuanceData, 
   generateReceivingVsIssuanceReportPages, 
@@ -447,7 +449,7 @@ export default function ReceivingVsIssuanceReportModal({
                         {MISSING_UNIT_LABEL}
                       </span>
                     ) : (
-                      <span className="text-[10px] font-normal text-slate-500 ml-1">{sku.unit}</span>
+                      <span className="text-[10px] font-normal text-slate-500 ml-1">{formatUnitDisplay(sku.unit)}</span>
                     );
                     return (
                       <tr key={`sku-summary-row-${sku.partCode}-${idx}`} className={`hover:bg-slate-50/80 transition ${sku.unitMissing ? 'bg-rose-50/30' : ''}`}>
@@ -553,7 +555,7 @@ export default function ReceivingVsIssuanceReportModal({
                           r.iqcStatus === 'PENDING_IQC' ? 'bg-amber-50 text-amber-700 border-amber-200' :
                           'bg-rose-50 text-rose-700 border-rose-200'
                         }`}>
-                          {r.iqcStatus === 'APPROVED_IQC' ? 'APPROVED' : r.iqcStatus === 'PENDING_IQC' ? 'PENDING' : 'REJECTED'}
+                          {r.iqcStatus === 'APPROVED_IQC' ? 'APPROVED' : r.iqcStatus === 'PENDING_IQC' ? 'PENDING' : formatStatusLabel(r.iqcStatus) || 'REJECTED'}
                         </span>
                       </td>
                     </tr>

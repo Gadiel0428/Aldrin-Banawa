@@ -22,6 +22,7 @@ import {
   type GroupedUnitTotalsResult,
 } from '../../shared/units';
 import { computeStockAlerts, type StockAlertsSummary } from './stockAlerts';
+import { isQuarantineStatus } from '../lib/statusLabels';
 
 export interface FlowVelocityBucket {
   key: string;
@@ -178,7 +179,7 @@ export function computeDashboardTotals({
     .slice(0, 5);
 
   const quarantineCount = stocks.filter(
-    (item) => item.status === 'QUARANTINE' || item.status === 'HOLD'
+    (item) => isQuarantineStatus(item.status)
   ).length;
   const pendingIqcCount = receiving.filter((item) => item.iqcStatus === 'PENDING_IQC').length;
 
@@ -191,7 +192,7 @@ export function computeDashboardTotals({
     resolvedDeliveries.filter((d) => d.unitMissing).length;
 
   const brokenResinSacks = stocks.filter(
-    (item) => item.resinSackRisk && item.status === 'QUARANTINE'
+    (item) => item.resinSackRisk && isQuarantineStatus(item.status)
   );
 
   const forkliftDoneToday = forkliftChecks.some((check) => check.date === alerts.todayStr);

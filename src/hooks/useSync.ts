@@ -3776,7 +3776,8 @@ export function useSync({
               break;
             }
             case 'DEVICE_AUTHORIZATION_UPDATED':
-            case 'DEVICE_UNBOUND': {
+            case 'DEVICE_UNBOUND':
+            case 'DEVICE_REASSIGNED': {
               if (typeof window !== 'undefined') {
                 window.dispatchEvent(new CustomEvent('authorized_devices_updated', { detail: payload }));
               }

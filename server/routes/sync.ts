@@ -21,6 +21,7 @@ import { DEFAULT_FIFO_COLORS_BY_MONTH } from "../services/context.ts";
 import { recordAuditTrail } from "../services/auditService.ts";
 import {
   isDeviceRevoked,
+  rejectIfDeviceBoundToOtherHttp,
   rejectIfDeviceRevokedHttp,
   resolveRequestAuthContext,
 } from "../services/authService.ts";
@@ -91,6 +92,7 @@ export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
         closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
         return res.status(403).json({ error: "DEVICE_REVOKED" });
       }
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, reqDevId)) return;
 
       const clientResetVersion = meta.resetVersion || ctx.systemResetVersion;
       if (clientResetVersion < ctx.systemResetVersion) {
@@ -467,6 +469,7 @@ export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
         closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
         return res.status(403).json({ error: "DEVICE_REVOKED" });
       }
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, reqDevId)) return;
 
       const clientResetVersion = meta.resetVersion || ctx.systemResetVersion;
 
@@ -500,6 +503,12 @@ export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
         if (isDeviceRevoked(ctx, mut.device_id)) {
           closeDeviceSockets(ctx, mut.device_id, "DEVICE_REVOKED");
           return res.status(403).json({ error: "DEVICE_REVOKED" });
+        }
+        if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, mut.device_id)) return;
+        const mutDevRec = mut.device_id ? ctx.authorizedDevicesMap.get(mut.device_id) : undefined;
+        const mutBoundEmp = String(mutDevRec?.boundEmployeeId || "").trim().toUpperCase();
+        if (mutBoundEmp && mut.employeeId && String(mut.employeeId).trim().toUpperCase() !== mutBoundEmp) {
+          return res.status(403).json({ error: "DEVICE_BOUND_TO_OTHER_OPERATOR" });
         }
 
         if (mut.type === "upsert" && mut.collection && mut.record) {
@@ -587,6 +596,7 @@ export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
         closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
         return res.status(403).json({ error: "DEVICE_REVOKED" });
       }
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, reqDevId)) return;
 
       const auth = resolveRequestAuthContext(ctx, req, reqDevId);
       const userPermission = auth.permission;
@@ -645,6 +655,7 @@ export function registerSyncRoutes(app: Express, ctx: ServerContext): void {
         closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
         return res.status(403).json({ error: "DEVICE_REVOKED" });
       }
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, reqDevId)) return;
 
       const auth = resolveRequestAuthContext(ctx, req, reqDevId);
       const userPermission = auth.permission;

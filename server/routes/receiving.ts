@@ -10,7 +10,11 @@ import { mapCategoryActionFromApi } from "../api/mapper.ts";
 import type { ServerContext } from "../services/context.ts";
 import { DEFAULT_RECEIVING_CATEGORIES } from "../services/context.ts";
 import { recordAuditTrail } from "../services/auditService.ts";
-import { rejectIfDeviceRevokedHttp, resolveRequestAuthContext } from "../services/authService.ts";
+import {
+  rejectIfDeviceBoundToOtherHttp,
+  rejectIfDeviceRevokedHttp,
+  resolveRequestAuthContext,
+} from "../services/authService.ts";
 import { commitDatabase } from "../services/backupService.ts";
 import { broadcast } from "../services/realtimeService.ts";
 
@@ -28,6 +32,7 @@ export function registerReceivingRoutes(app: Express, ctx: ServerContext): void 
   app.post("/api/categories", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
       const auth = resolveRequestAuthContext(ctx, req);
       if (auth.permission === "VIEW_ONLY") {
         return res

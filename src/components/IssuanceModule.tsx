@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Plus, 
@@ -44,6 +44,8 @@ import { validateIssuanceRecord } from '../../shared/validation';
 import { getFifoEligibleLots, checkFifoSelectionCompliance } from '../../shared/fifoAllocation';
 import { getManilaTodayString } from '../lib/businessDate';
 import { useI18n } from '../i18n';
+import { formatUnitDisplay } from '../lib/displayAliases';
+import { getActiveLocationOptions } from '../../shared/masterLocations';
 
 interface IssuanceModuleProps {
   stocks: MaterialStockItem[];
@@ -105,8 +107,10 @@ export default function IssuanceModule({
       (initialIssuanceDraft?.quantityRequested && initialIssuanceDraft.quantityRequested > 0)
     );
   });
+  const activeLocations = useMemo(() => getActiveLocationOptions(registries), [registries]);
+
   const [requisitionNumber, setRequisitionNumber] = useState(initialIssuanceDraft?.requisitionNumber || '');
-  const [department, setDepartment] = useState(initialIssuanceDraft?.department || 'Injection Molding Dept');
+  const [department, setDepartment] = useState(initialIssuanceDraft?.department || '');
   const [selectedPartCode, setSelectedPartCode] = useState(initialIssuanceDraft?.selectedPartCode || '');
   const [selectedLotNumber, setSelectedLotNumber] = useState(initialIssuanceDraft?.selectedLotNumber || '');
   const [quantityRequested, setQuantityRequested] = useState<number>(initialIssuanceDraft?.quantityRequested || 0);
@@ -186,6 +190,7 @@ export default function IssuanceModule({
   const handleDiscardIssuance = () => {
     clearIssuanceDraft();
     setRequisitionNumber('');
+    setDepartment('');
     setSelectedPartCode('');
     setSelectedLotNumber('');
     setQuantityRequested(0);
@@ -242,7 +247,7 @@ export default function IssuanceModule({
         lot: matchedStock.lotNumber || t('common.na'),
         location: matchedStock.location || t('common.na'),
         partCode: matchedStock.partCode,
-        quantityLabel: `${formatNumberForUnit(matchedStock.quantity)} ${stockUnit.unit || MISSING_UNIT_LABEL}`,
+        quantityLabel: `${formatNumberForUnit(matchedStock.quantity)} ${formatUnitDisplay(stockUnit.unit) || MISSING_UNIT_LABEL}`,
         matchedSource: 'STOCK'
       };
     }
@@ -418,6 +423,9 @@ export default function IssuanceModule({
     );
 
     const extraErrors: Record<string, string> = { ...validation.fieldErrors };
+    if (!department.trim()) {
+      extraErrors.department = t('issuance.deptRequiredErr');
+    }
     if (!issuedBy.trim()) {
       extraErrors.issuedBy = t('issuance.issuedByRequiredErr');
     }
@@ -445,6 +453,7 @@ export default function IssuanceModule({
 
     // Reset
     setRequisitionNumber('');
+    setDepartment('');
     setSelectedPartCode('');
     setSelectedLotNumber('');
     setQuantityRequested(0);
@@ -639,17 +648,32 @@ export default function IssuanceModule({
 
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1">{t('issuance.departmentLabel')}</label>
-              <select 
+              <select
+                required
                 value={department}
-                onChange={e => setDepartment(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-slate-400"
+                onChange={e => {
+                  setDepartment(e.target.value);
+                  clearIssErr('department');
+                }}
+                className={`w-full px-3 py-2 border rounded-lg text-xs focus:outline-none focus:ring-1 ${
+                  issuanceFieldErrors.department
+                    ? 'border-rose-500 ring-1 ring-rose-500 focus:ring-rose-500'
+                    : 'border-slate-200 focus:ring-slate-400'
+                }`}
               >
-                <option value="Injection Molding Dept">{t('issuance.deptInjection')}</option>
-                <option value="Printing & Assembly Dept">{t('issuance.deptPrinting')}</option>
-                <option value="Production Control Line A">{t('issuance.deptProdLineA')}</option>
-                <option value="PMC Dept">{t('issuance.deptPmc')}</option>
-                <option value="Packaging Section B">{t('issuance.deptPackagingB')}</option>
+                <option value="">{t('issuance.selectDeptPlaceholder')}</option>
+                {activeLocations.map(loc => (
+                  <option key={loc.id} value={loc.name}>{loc.name}</option>
+                ))}
+                {department && !activeLocations.some(loc => loc.name === department) && (
+                  <option value={department}>{department}</option>
+                )}
               </select>
+              {issuanceFieldErrors.department && (
+                <p className="mt-1 text-[11px] font-semibold text-rose-600" role="alert">
+                  {localizeValidation(issuanceFieldErrors.department)}
+                </p>
+              )}
             </div>
 
             <div>
@@ -702,7 +726,7 @@ export default function IssuanceModule({
                     }`}
                   >
                     {availableLots.map(lot => {
-                      const lotUnit = resolveMasterDataUnit(lot, registries).unit || MISSING_UNIT_LABEL;
+                      const lotUnit = formatUnitDisplay(resolveMasterDataUnit(lot, registries).unit) || MISSING_UNIT_LABEL;
                       return (
                         <option key={lot.id} value={lot.lotNumber}>
                           {lot.lotNumber} ({formatNumberForUnit(lot.quantity)} {lotUnit} {t('issuance.availableQtyLabel')})
@@ -1071,7 +1095,7 @@ export default function IssuanceModule({
                             {MISSING_UNIT_LABEL}
                           </span>
                         ) : (
-                          <span className="text-[11px] font-bold text-slate-600">{issUnitRes.unit}</span>
+                          <span className="text-[11px] font-bold text-slate-600">{formatUnitDisplay(issUnitRes.unit)}</span>
                         )}
                       </td>
                       <td className="p-4 font-mono text-slate-700">{iss.lotNumber}</td>
@@ -1183,11 +1207,11 @@ export default function IssuanceModule({
                                         ? 'bg-rose-50 text-rose-700 border-rose-200'
                                         : 'bg-indigo-50 text-indigo-800 border-indigo-200'
                                     }`}>
-                                      {t('issuance.issuedColon')} {formatNumberForUnit(iss.quantityIssued)} {issUnitRes.isMissing ? MISSING_UNIT_LABEL : issUnitRes.unit}
+                                      {t('issuance.issuedColon')} {formatNumberForUnit(iss.quantityIssued)} {issUnitRes.isMissing ? MISSING_UNIT_LABEL : formatUnitDisplay(issUnitRes.unit)}
                                     </span>
                                     {matchedStock && matchedStockUnitRes && (
                                       <span className="bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-lg border border-emerald-200 font-mono">
-                                        {t('issuance.currentStockColon')} {formatNumberForUnit(matchedStock.quantity)} {matchedStockUnitRes.isMissing ? MISSING_UNIT_LABEL : matchedStockUnitRes.unit}
+                                        {t('issuance.currentStockColon')} {formatNumberForUnit(matchedStock.quantity)} {matchedStockUnitRes.isMissing ? MISSING_UNIT_LABEL : formatUnitDisplay(matchedStockUnitRes.unit)}
                                       </span>
                                     )}
                                   </div>
@@ -1225,7 +1249,7 @@ export default function IssuanceModule({
                                             {MISSING_UNIT_LABEL}
                                           </span>
                                         ) : (
-                                          <span className="font-mono font-bold text-slate-700">{issUnitRes.unit}</span>
+                                          <span className="font-mono font-bold text-slate-700">{formatUnitDisplay(issUnitRes.unit)}</span>
                                         )}
                                       </div>
                                     </div>
@@ -1397,11 +1421,17 @@ export default function IssuanceModule({
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">{t('issuance.editDeptLabel')}</label>
                   <input 
-                    type="text" 
+                    type="text"
+                    list="issuance-locations-list"
                     value={editingIssuance.department}
                     onChange={e => setEditingIssuance({ ...editingIssuance, department: e.target.value })}
                     className="w-full border border-slate-200 px-3 py-1.5 rounded focus:ring-1 focus:ring-indigo-500"
                   />
+                  <datalist id="issuance-locations-list">
+                    {activeLocations.map(loc => (
+                      <option key={loc.id} value={loc.name} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div>
@@ -1522,7 +1552,7 @@ export default function IssuanceModule({
                   >
                     <option value="">{t('issuance.editSelectUomOpt')}</option>
                     {getAllSelectUomOptions(editingIssuance.unit).map(u => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                 </div>

@@ -9,6 +9,7 @@ import fs from "fs";
 import path from "path";
 import type { AuthorizedDevice, BackupItemRecord, RegisteredAccount } from "../../shared/types.ts";
 import { resolveEffectiveMaxDevices } from "../../shared/deviceLimit.ts";
+import { ensureStarterLocationRegistries } from "../../shared/masterLocations.ts";
 import logger from "../../src/lib/logger.ts";
 import { mapRecordFromApi } from "../api/mapper.ts";
 import {
@@ -34,6 +35,7 @@ import {
   DEFAULT_RECEIVING_CATEGORIES,
   STARTER_BARCODE_PRESETS,
   STARTER_CATEGORY_REGISTRIES,
+  STARTER_LOCATION_REGISTRIES,
   normalizeBaseRecord,
   type ServerContext,
 } from "./context.ts";
@@ -276,10 +278,10 @@ export function applyDatabaseObject(ctx: ServerContext, parsed: any): boolean {
       ctx.authorizedDevicesMap.clear();
       parsed.authorizedDevices.forEach((dev: AuthorizedDevice) => {
         if (dev && dev.deviceId) {
-          const normalizedBound = dev.boundEmployeeId || dev.employeeId;
+          const normalizedBound = dev.boundEmployeeId ? String(dev.boundEmployeeId).trim().toUpperCase() : "";
           ctx.authorizedDevicesMap.set(dev.deviceId, {
             ...dev,
-            ...(normalizedBound ? { boundEmployeeId: String(normalizedBound).trim().toUpperCase() } : {}),
+            ...(normalizedBound ? { boundEmployeeId: normalizedBound } : {}),
           });
         }
       });
@@ -360,7 +362,11 @@ export function applyDatabaseObject(ctx: ServerContext, parsed: any): boolean {
       ctx.state.fifoColorsByMonth = { ...DEFAULT_FIFO_COLORS_BY_MONTH };
     }
     if (!Array.isArray(ctx.state.registries) || ctx.state.registries.length === 0) {
-      ctx.state.registries = [...STARTER_CATEGORY_REGISTRIES, ...STARTER_BARCODE_PRESETS];
+      ctx.state.registries = [
+        ...STARTER_CATEGORY_REGISTRIES,
+        ...STARTER_LOCATION_REGISTRIES,
+        ...STARTER_BARCODE_PRESETS,
+      ];
     } else {
       for (const preset of STARTER_BARCODE_PRESETS) {
         if (
@@ -401,6 +407,8 @@ export function applyDatabaseObject(ctx: ServerContext, parsed: any): boolean {
     if (Array.isArray(parsed.deletedUserTombstones)) {
       parsed.deletedUserTombstones.forEach((empId: string) => markUserTombstone(ctx, empId));
     }
+    const seededLocations = ensureStarterLocationRegistries(ctx.state.registries, ctx.deletedRecordTombstones);
+    ctx.state.registries = seededLocations.registries;
     if (Array.isArray(parsed.chatMessages)) {
       ctx.chatMessages.length = 0;
       ctx.chatMessages.push(...parsed.chatMessages.slice(-200));
@@ -443,8 +451,14 @@ export function loadDatabaseFromDisk(ctx: ServerContext): void {
     const validation = validateDatabaseFile(dataFileSqlite);
     if (validation.valid && validation.data) {
       initSqliteStore(dataFileSqlite);
+      const rawRegistries = Array.isArray(validation.data.registries)
+        ? validation.data.registries
+        : Array.isArray(validation.data.state?.registries)
+          ? validation.data.state.registries
+          : [];
+      const prevRegistryCount = rawRegistries.length;
       applyDatabaseObject(ctx, validation.data);
-      if (ctx.oneTimeSetupPin) {
+      if (ctx.oneTimeSetupPin || ctx.state.registries.length > prevRegistryCount) {
         commitDatabase(ctx);
       }
       logger.info("Live database loaded normally");
@@ -565,7 +579,16 @@ export function loadDatabaseFromDisk(ctx: ServerContext): void {
               }
               fs.copyFileSync(candidate.filePath, dataFileSqlite);
               initSqliteStore(dataFileSqlite);
+              const rawRegistries = Array.isArray(validation.data.registries)
+                ? validation.data.registries
+                : Array.isArray(validation.data.state?.registries)
+                  ? validation.data.state.registries
+                  : [];
+              const prevRegistryCount = rawRegistries.length;
               applyDatabaseObject(ctx, validation.data);
+              if (ctx.state.registries.length > prevRegistryCount) {
+                commitDatabase(ctx);
+              }
 
               autoRestoredBackupFilename = candidate.filename;
               logger.info(

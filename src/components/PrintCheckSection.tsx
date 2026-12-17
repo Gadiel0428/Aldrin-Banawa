@@ -335,9 +335,14 @@ export const PrintCheckSection: React.FC<PrintCheckSectionProps> = ({
         notes: notes.trim() || undefined,
       };
 
+      const storedDeviceId =
+        typeof localStorage !== 'undefined' ? (localStorage.getItem('juwei_wms_device_id') || '') : '';
       const res = await fetch(`${baseUrl}/api/print-check-logs`, {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: getAuthHeaders({
+          'Content-Type': 'application/json',
+          ...(storedDeviceId ? { 'x-device-id': storedDeviceId } : {}),
+        }),
         body: JSON.stringify(payload),
       });
 

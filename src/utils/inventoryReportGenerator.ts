@@ -11,6 +11,7 @@ import {
   normalizeUnitCode,
   resolveMasterDataUnit,
 } from '../../shared/units';
+import { formatStatusLabel, isQuarantineStatus, isRejectedStatus } from '../lib/statusLabels';
 
 export interface InventoryReportOptions {
   customerFilter?: string;
@@ -114,7 +115,7 @@ export function filterInventoryData(
 
     // Status filter
     if (options.statusFilter === 'APPROVED' && item.status !== 'APPROVED') return false;
-    if (options.statusFilter === 'QUARANTINE_HOLD' && item.status !== 'QUARANTINE' && item.status !== 'HOLD') return false;
+    if (options.statusFilter === 'QUARANTINE_HOLD' && !isQuarantineStatus(item.status)) return false;
     if (options.statusFilter === 'LOW_STOCK' && !item.isLowStock) return false;
     if (options.statusFilter === 'MISSING_UNIT' && !item.unitMissing) return false;
 
@@ -140,7 +141,7 @@ export function filterInventoryData(
     i => i.unit
   );
   const quarantineHoldGrouped = groupQuantitiesByUnit(
-    filtered.filter(i => i.status === 'QUARANTINE' || i.status === 'HOLD'),
+    filtered.filter(i => isQuarantineStatus(i.status)),
     i => Number(i.quantity) || 0,
     i => i.unit
   );
@@ -386,7 +387,7 @@ function generateInventoryReportPDF(
       lotNumber: item.lotNumber || 'N/A',
       quantityFormatted: formatQuantityWithUnit(Number(item.quantity) || 0, item.unit),
       fifoColor: item.fifoColor || 'N/A',
-      status: item.status || 'APPROVED',
+      status: formatStatusLabel(item.status) || 'APPROVED',
       reorderFormatted: item.reorderMinThreshold > 0
         ? (item.isLowStock ? `LOW (${item.currentTotalPartQty}/${item.reorderMinThreshold} ${unitDisplay})` : `${item.reorderMinThreshold} ${unitDisplay}`)
         : 'N/A',
@@ -436,11 +437,8 @@ function generateInventoryReportPDF(
       if (hookData.section === 'body') {
         const rowData = hookData.row.raw as any;
         if (hookData.column.dataKey === 'status') {
-          if (rowData.status === 'QUARANTINE') {
+          if (isQuarantineStatus(rowData.status) || isRejectedStatus(rowData.status)) {
             hookData.cell.styles.textColor = [190, 18, 60]; // rose-700
-            hookData.cell.styles.fontStyle = 'bold';
-          } else if (rowData.status === 'HOLD') {
-            hookData.cell.styles.textColor = [180, 83, 9]; // amber-700
             hookData.cell.styles.fontStyle = 'bold';
           } else {
             hookData.cell.styles.textColor = [21, 128, 61]; // emerald-700
@@ -598,7 +596,7 @@ function generateInventoryReportCSV(
     escapeCSV(item.lotNumber),
     item.quantity ?? 0,
     escapeCSV(normalizeUnitCode(item.unit) || MISSING_UNIT_LABEL),
-    escapeCSV(item.status),
+    escapeCSV(formatStatusLabel(item.status)),
     escapeCSV(item.fifoColor),
     item.reorderMinThreshold || 0,
     item.currentTotalPartQty || 0,

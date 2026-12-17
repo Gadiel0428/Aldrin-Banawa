@@ -32,13 +32,15 @@ import {
   AlertTriangle,
   Loader2,
   Monitor,
-  Unlink
+  Unlink,
+  ArrowRightLeft
 } from 'lucide-react';
 import AccountQRBadgeModal from './AccountQRBadgeModal';
 import { ConfirmModal, ConfirmActionConfig } from './ConfirmModal';
 import { AuthorizedDevice, RegisteredAccount } from '../types';
 import {
   fetchAuthorizedDevices,
+  reassignAuthorizedDevice,
   unbindAuthorizedDevice,
   updateCentralPin,
 } from '../lib/centralApi';
@@ -175,6 +177,9 @@ export default function RegisteredAccountsModule({
   const [authorizedDevices, setAuthorizedDevices] = useState<AuthorizedDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState<boolean>(false);
   const [unbindingDeviceId, setUnbindingDeviceId] = useState<string | null>(null);
+  const [reassigningDeviceId, setReassigningDeviceId] = useState<string | null>(null);
+  const [reassignModalDevice, setReassignModalDevice] = useState<AuthorizedDevice | null>(null);
+  const [reassignTargetEmpId, setReassignTargetEmpId] = useState<string>('');
   const [deviceFilterEmployeeId, setDeviceFilterEmployeeId] = useState<string>('');
 
   const loadAuthorizedDevices = React.useCallback(async () => {
@@ -242,25 +247,29 @@ export default function RegisteredAccountsModule({
 
   const handleRequestUnbindDevice = (dev: AuthorizedDevice) => {
     if (!isSuperAdmin) return;
-    const opLabel = dev.username
-      ? `${dev.username} (${dev.boundEmployeeId || dev.employeeId || ''})`
-      : dev.boundEmployeeId || dev.employeeId || 'this operator';
+    const boundEmp = String(dev.boundEmployeeId || '').trim().toUpperCase();
+    const boundAcc = boundEmp
+      ? accounts.find(a => (a.employeeId || '').toUpperCase().trim() === boundEmp)
+      : undefined;
+    const boundName = boundAcc?.username || dev.username || '';
+    const opLabel = boundName
+      ? `${boundName} (${boundEmp})`
+      : boundEmp || 'this operator';
+    const adminLabel = `${currentUser || 'SUPER ADMINISTRATOR'} (${currentEmployeeId || 'JPMP-002'})`;
     setConfirmAction({
       title: t('accounts.unbindConfirmTitle'),
       message: t('accounts.unbindConfirmMsg', {
         deviceName: dev.deviceName || dev.deviceId,
         deviceId: dev.deviceId,
         operator: opLabel,
+        admin: adminLabel,
       }),
       confirmVariant: 'danger',
       confirmLabel: t('accounts.unbindConfirmBtn'),
       onConfirm: async () => {
         setUnbindingDeviceId(dev.deviceId);
         try {
-          const result = await unbindAuthorizedDevice(
-            dev.deviceId,
-            `${currentUser || 'SUPER ADMINISTRATOR'} (${currentEmployeeId || 'JPMP-002'})`
-          );
+          const result = await unbindAuthorizedDevice(dev.deviceId, adminLabel);
           if (result.success) {
             await loadAuthorizedDevices();
             showPrintToast(
@@ -275,6 +284,77 @@ export default function RegisteredAccountsModule({
           }
         } finally {
           setUnbindingDeviceId(null);
+        }
+      },
+    });
+  };
+
+  const activeReassignCandidates = useMemo(() => {
+    const currentBound = String(reassignModalDevice?.boundEmployeeId || '').trim().toUpperCase();
+    return accounts.filter(acc => {
+      const empId = String(acc.employeeId || '').trim().toUpperCase();
+      return acc.status !== 'INACTIVE' && empId !== currentBound;
+    });
+  }, [accounts, reassignModalDevice]);
+
+  const handleOpenReassignModal = (dev: AuthorizedDevice) => {
+    if (!isSuperAdmin || dev.status === 'REVOKED') return;
+    const currentBound = String(dev.boundEmployeeId || '').trim().toUpperCase();
+    const firstCandidate = accounts.find(acc => {
+      const empId = String(acc.employeeId || '').trim().toUpperCase();
+      return acc.status !== 'INACTIVE' && empId !== currentBound;
+    });
+    setReassignModalDevice(dev);
+    setReassignTargetEmpId(firstCandidate ? String(firstCandidate.employeeId).trim().toUpperCase() : '');
+  };
+
+  const handleConfirmReassignDevice = () => {
+    if (!isSuperAdmin || !reassignModalDevice || !reassignTargetEmpId) return;
+    const dev = reassignModalDevice;
+    const targetAcc = accounts.find(
+      a => String(a.employeeId || '').trim().toUpperCase() === reassignTargetEmpId.trim().toUpperCase()
+    );
+    if (!targetAcc) return;
+
+    const currentBound = String(dev.boundEmployeeId || '').trim().toUpperCase();
+    const currentAcc = currentBound
+      ? accounts.find(a => String(a.employeeId || '').trim().toUpperCase() === currentBound)
+      : undefined;
+    const fromLabel = currentBound
+      ? `${currentAcc?.username || dev.username || currentBound} (${currentBound})`
+      : t('accounts.unassignedSlot');
+    const toLabel = `${targetAcc.username} (${targetAcc.employeeId})`;
+    const adminLabel = `${currentUser || 'SUPER ADMINISTRATOR'} (${currentEmployeeId || 'JPMP-002'})`;
+
+    setReassignModalDevice(null);
+    setConfirmAction({
+      title: t('accounts.reassignConfirmTitle'),
+      message: t('accounts.reassignConfirmMsg', {
+        deviceName: dev.deviceName || dev.deviceId,
+        deviceId: dev.deviceId,
+        fromOperator: fromLabel,
+        toOperator: toLabel,
+      }),
+      confirmVariant: 'warning',
+      confirmLabel: t('accounts.reassignConfirmBtn'),
+      onConfirm: async () => {
+        setReassigningDeviceId(dev.deviceId);
+        try {
+          const result = await reassignAuthorizedDevice(dev.deviceId, targetAcc.employeeId, adminLabel);
+          if (result.success) {
+            await loadAuthorizedDevices();
+            showPrintToast(
+              t('accounts.reassignSuccess', {
+                deviceName: dev.deviceName || dev.deviceId,
+                toOperator: toLabel,
+              }),
+              'info'
+            );
+          } else {
+            showPrintToast(result.error || t('accounts.reassignError'), 'error');
+          }
+        } finally {
+          setReassigningDeviceId(null);
         }
       },
     });
@@ -1065,21 +1145,39 @@ export default function RegisteredAccountsModule({
                         {dev.boundAt ? formatLastActive(dev.boundAt).full : '—'}
                       </td>
                       <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        {isSuperAdmin && isBound && (
-                          <button
-                            type="button"
-                            disabled={unbindingDeviceId === dev.deviceId}
-                            onClick={() => handleRequestUnbindDevice(dev)}
-                            className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-1 rounded-md text-[10px] font-bold font-mono uppercase transition cursor-pointer disabled:opacity-50"
-                            title={t('accounts.unbindBtn')}
-                          >
-                            {unbindingDeviceId === dev.deviceId ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Unlink className="h-3 w-3" />
+                        {isSuperAdmin && dev.status !== 'REVOKED' && (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={reassigningDeviceId === dev.deviceId || unbindingDeviceId === dev.deviceId}
+                              onClick={() => handleOpenReassignModal(dev)}
+                              className="inline-flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 px-2.5 py-1 rounded-md text-[10px] font-bold font-mono uppercase transition cursor-pointer disabled:opacity-50"
+                              title={t('accounts.reassignBtn')}
+                            >
+                              {reassigningDeviceId === dev.deviceId ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <ArrowRightLeft className="h-3 w-3" />
+                              )}
+                              <span>{t('accounts.reassignBtn')}</span>
+                            </button>
+                            {isBound && (
+                              <button
+                                type="button"
+                                disabled={unbindingDeviceId === dev.deviceId || reassigningDeviceId === dev.deviceId}
+                                onClick={() => handleRequestUnbindDevice(dev)}
+                                className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-1 rounded-md text-[10px] font-bold font-mono uppercase transition cursor-pointer disabled:opacity-50"
+                                title={t('accounts.unbindBtn')}
+                              >
+                                {unbindingDeviceId === dev.deviceId ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Unlink className="h-3 w-3" />
+                                )}
+                                <span>{t('accounts.unbindBtn')}</span>
+                              </button>
                             )}
-                            <span>{t('accounts.unbindBtn')}</span>
-                          </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -2661,6 +2759,86 @@ export default function RegisteredAccountsModule({
                 className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold uppercase transition shadow-xs cursor-pointer font-mono"
               >
                 Done
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Reassign Device Operator Picker Modal */}
+      {isSuperAdmin && reassignModalDevice && createPortal(
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden my-auto">
+            <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-5 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center">
+                  <ArrowRightLeft className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight">{t('accounts.reassignModalTitle')}</h3>
+                  <p className="text-[11px] text-slate-300 font-mono">
+                    {reassignModalDevice.deviceName || reassignModalDevice.deviceId} ({reassignModalDevice.deviceId})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReassignModalDevice(null)}
+                className="text-slate-400 hover:text-white transition p-1 rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="h-4.5 w-4.5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                <span className="text-[10px] font-bold uppercase font-mono text-slate-500 block">
+                  {t('accounts.reassignCurrentLabel')}
+                </span>
+                <span className="font-bold text-slate-900 mt-0.5 block">
+                  {reassignModalDevice.boundEmployeeId
+                    ? `${accounts.find(a => (a.employeeId || '').toUpperCase() === String(reassignModalDevice.boundEmployeeId || '').toUpperCase())?.username || reassignModalDevice.username || reassignModalDevice.boundEmployeeId} (${reassignModalDevice.boundEmployeeId})`
+                    : t('accounts.unassignedSlot')}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase font-mono mb-1.5">
+                  {t('accounts.reassignTargetLabel')}
+                </label>
+                <select
+                  value={reassignTargetEmpId}
+                  onChange={e => setReassignTargetEmpId(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  {activeReassignCandidates.length === 0 && (
+                    <option value="">{t('accounts.noReassignCandidates')}</option>
+                  )}
+                  {activeReassignCandidates.map(acc => (
+                    <option key={acc.employeeId} value={String(acc.employeeId).trim().toUpperCase()}>
+                      {acc.username} ({acc.employeeId}) — {acc.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setReassignModalDevice(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!reassignTargetEmpId || activeReassignCandidates.length === 0}
+                onClick={handleConfirmReassignDevice}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold uppercase font-mono transition cursor-pointer"
+              >
+                {t('accounts.reassignBtn')}
               </button>
             </div>
           </div>

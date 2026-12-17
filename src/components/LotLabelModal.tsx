@@ -13,6 +13,7 @@ import {
 } from '../types';
 import { normalizeFifoColor, resolveFifoColor } from '../data';
 import { resolveMasterDataUnit } from '../../shared/units';
+import { formatUnitDisplay } from '../lib/displayAliases';
 import { encodeCode128B } from '../utils/barcode128';
 import { Code128Barcode } from './Code128Barcode';
 import { PrintPreviewModal } from './PrintPreviewModal';
@@ -83,7 +84,7 @@ export const LotLabelModal: React.FC<LotLabelModalProps> = ({
   const labelData = useMemo(() => {
     if (!stock) return null;
     const unitInfo = resolveMasterDataUnit(stock, registries, stocks);
-    const unitText = unitInfo.isMissing ? t('common.missingUnit') : unitInfo.unit;
+    const unitText = unitInfo.isMissing ? t('common.missingUnit') : formatUnitDisplay(unitInfo.unit);
     const fifoName = normalizeFifoColor(stock.fifoColor, stock.receivedDate, fifoColorsByMonth);
     const fifoMeta = resolveFifoColor(fifoName, undefined, undefined, fifoColorsByMonth);
     const barcodeValue = resolveLotBarcodeValue(stock);

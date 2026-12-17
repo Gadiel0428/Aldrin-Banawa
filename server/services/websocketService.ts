@@ -270,7 +270,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
     const initialDevRecord = queryDeviceId ? ctx.authorizedDevicesMap.get(queryDeviceId) : undefined;
     const initialBoundEmp =
       initialDevRecord?.status === "AUTHORIZED"
-        ? initialDevRecord.employeeId || (initialDevRecord.isPrimaryAdminDevice ? "JPMP-002" : "")
+        ? initialDevRecord.boundEmployeeId || ""
         : "";
     const initialBoundUser = initialBoundEmp
       ? ctx.state.registeredUsers.find(
@@ -293,7 +293,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
       device_id: queryDeviceId || `dev_${Math.random().toString(36).substring(2, 9)}`,
       ...(queryDeviceId ? { deviceId: queryDeviceId } : {}),
       stationId: "",
-      employeeId: initialBoundUser?.employeeId || initialBoundEmp || "",
+      employeeId: "",
       username: initialBoundUser?.username || "CONNECTING TERMINAL",
       role: initialBoundUser?.role || "OPERATOR",
       permission: initialServerPermission,
@@ -308,6 +308,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
       userAgent,
       accountId: queryAccountId,
       warehouseId: queryWarehouseId,
+      sessionToken: undefined,
     };
     ctx.connectionRegistry.set(connection_id, initialRecord);
 
@@ -348,6 +349,74 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
         return { revoked: true, reqDevId };
       }
       return { revoked: false, reqDevId };
+    };
+
+    const rejectIfDeviceBoundToOtherWs = (
+      payload: any,
+      conn?: ActiveConnectionRecord | null,
+      extra?: { collection?: string; recordId?: string; clientMutationId?: any; explicitDevId?: string }
+    ): { blocked: boolean; reqDevId: string } => {
+      const reqDevId = String(
+        extra?.explicitDevId ||
+          payload?.device_id ||
+          payload?.deviceId ||
+          conn?.device_id ||
+          conn?.deviceId ||
+          ws._deviceId ||
+          payload?.record?.device_id ||
+          payload?.record?.deviceId ||
+          ""
+      ).trim();
+      if (!reqDevId) return { blocked: false, reqDevId: "" };
+
+      const devRec = ctx.authorizedDevicesMap.get(reqDevId);
+      if (!devRec || devRec.status !== "AUTHORIZED") {
+        return { blocked: false, reqDevId };
+      }
+
+      const boundEmpUpper = String(devRec.boundEmployeeId || "").trim().toUpperCase();
+      if (!boundEmpUpper) {
+        return { blocked: false, reqDevId };
+      }
+
+      const wsToken = String(payload?.sessionToken || payload?.token || conn?.sessionToken || "").trim();
+      const tokenSess = wsToken ? ctx.sessionTokensMap.get(wsToken) : undefined;
+      let mismatch = false;
+
+      if (tokenSess) {
+        const signedInEmpUpper = String(tokenSess.employeeId || "").trim().toUpperCase();
+        const tokenDevId = String(tokenSess.deviceId || "").trim();
+        if (signedInEmpUpper !== boundEmpUpper || (tokenDevId && tokenDevId !== reqDevId)) {
+          mismatch = true;
+        }
+      } else {
+        const signedInEmpUpper = String(payload?.employeeId || conn?.employeeId || "").trim().toUpperCase();
+        if (!signedInEmpUpper || signedInEmpUpper !== boundEmpUpper) {
+          mismatch = true;
+        }
+      }
+
+      if (mismatch) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: "ERROR",
+              error: "DEVICE_BOUND_TO_OTHER_OPERATOR",
+              status: 403,
+              deviceId: reqDevId,
+              ...(extra?.collection ? { collection: extra.collection } : {}),
+              ...(extra?.recordId ? { recordId: extra.recordId } : {}),
+              ...(extra?.clientMutationId ? { clientMutationId: extra.clientMutationId } : {}),
+              systemResetVersion: ctx.systemResetVersion,
+            })
+          );
+        } catch {
+          // Ignore send error
+        }
+        return { blocked: true, reqDevId };
+      }
+
+      return { blocked: false, reqDevId };
     };
 
     ws.on("pong", () => {
@@ -454,22 +523,56 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const wsSessionToken = String(payload.sessionToken || payload.token || "").trim();
             const tokenSession = wsSessionToken ? ctx.sessionTokensMap.get(wsSessionToken) : undefined;
             const deviceRecord = deviceId ? ctx.authorizedDevicesMap.get(deviceId) : undefined;
+            const isAnonymousPayload =
+              String(payload.user_id || payload.userId || "").trim().toUpperCase() === "ANONYMOUS";
 
-            const requestedEmpId = String(payload.employeeId || "").trim().toUpperCase();
+            const requestedEmpId = isAnonymousPayload
+              ? ""
+              : String(payload.employeeId || "").trim().toUpperCase();
+            const tokenEmpId = tokenSession?.employeeId
+              ? String(tokenSession.employeeId).trim().toUpperCase()
+              : "";
+            const signedInEmpId = tokenEmpId || requestedEmpId;
+            const boundEmpId =
+              deviceRecord?.status === "AUTHORIZED"
+                ? String(deviceRecord.boundEmployeeId || "").trim().toUpperCase()
+                : "";
+
+            if (boundEmpId && signedInEmpId && signedInEmpId !== boundEmpId) {
+              conn.employeeId = signedInEmpId;
+              conn.sessionToken = undefined;
+              conn.permission = "LIMITED_ACCESS";
+              try {
+                ws.send(
+                  JSON.stringify({
+                    type: "ERROR",
+                    error: "DEVICE_BOUND_TO_OTHER_OPERATOR",
+                    status: 403,
+                    deviceId,
+                    systemResetVersion: ctx.systemResetVersion,
+                  })
+                );
+              } catch {
+                // Ignore send failure
+              }
+              break;
+            }
+
             let authoritativeEmpId = "";
-            if (deviceRecord && deviceRecord.status === "AUTHORIZED") {
+            if (isAnonymousPayload) {
+              authoritativeEmpId = "";
+            } else if (tokenEmpId) {
+              authoritativeEmpId = tokenEmpId;
+            } else if (requestedEmpId) {
+              authoritativeEmpId = requestedEmpId;
+            } else if (deviceRecord && deviceRecord.status === "AUTHORIZED") {
               authoritativeEmpId = String(
-                deviceRecord.employeeId ||
+                deviceRecord.boundEmployeeId ||
                   (deviceRecord.isPrimaryAdminDevice ? "JPMP-002" : "") ||
-                  tokenSession?.employeeId ||
-                  requestedEmpId
+                  ""
               )
                 .trim()
                 .toUpperCase();
-            } else if (tokenSession) {
-              authoritativeEmpId = String(tokenSession.employeeId || "").trim().toUpperCase();
-            } else {
-              authoritativeEmpId = requestedEmpId;
             }
 
             const serverAccount = authoritativeEmpId
@@ -479,7 +582,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
                 )
               : undefined;
 
-            const employeeId = serverAccount?.employeeId || authoritativeEmpId;
+            const employeeId = isAnonymousPayload ? "" : serverAccount?.employeeId || authoritativeEmpId;
             const username =
               serverAccount?.username ||
               String(
@@ -492,7 +595,9 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
               String(payload.role || "WAREHOUSE OPERATOR").trim().toUpperCase();
 
             let permission = "LIMITED_ACCESS";
-            if (deviceRecord && deviceRecord.status === "AUTHORIZED") {
+            if (isAnonymousPayload) {
+              permission = "LIMITED_ACCESS";
+            } else if (deviceRecord && deviceRecord.status === "AUTHORIZED") {
               if (serverAccount) {
                 permission =
                   serverAccount.status === "INACTIVE"
@@ -520,11 +625,13 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const sessionId = String(
               payload.session_id || payload.sessionId || conn.session_id
             ).trim();
-            const userId = String(
-              payload.user_id ||
-                payload.userId ||
-                (employeeId ? `USR-${employeeId}` : conn.user_id)
-            ).trim();
+            const userId = isAnonymousPayload
+              ? "ANONYMOUS"
+              : String(
+                  payload.user_id ||
+                    payload.userId ||
+                    (employeeId ? `USR-${employeeId}` : conn.user_id)
+                ).trim();
             const devPlatform = String(payload.platform || conn.platform || "Web").trim();
             const devName = String(payload.deviceName || `${devPlatform} Terminal`).trim();
             const clientResetVersion =
@@ -544,6 +651,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             conn.activeView = activeView;
             conn.resetVersion = clientResetVersion;
             conn.lastPing = Date.now();
+            conn.sessionToken = !isAnonymousPayload && tokenSession ? wsSessionToken : undefined;
 
             if (payload.accountId) {
               conn.accountId = String(payload.accountId).trim();
@@ -776,6 +884,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const conn = ctx.connectionRegistry.get(connId);
             const revCheck = rejectIfDeviceRevokedWs(payload, conn);
             if (revCheck.revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn, { clientMutationId: payload.clientMutationId }).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -845,6 +954,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const conn = ctx.connectionRegistry.get(connId);
             const revCheck = rejectIfDeviceRevokedWs(payload, conn);
             if (revCheck.revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn, { clientMutationId: payload.clientMutationId }).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -929,6 +1039,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const conn = ctx.connectionRegistry.get(connId);
             const revCheck = rejectIfDeviceRevokedWs(payload, conn);
             if (revCheck.revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn, { clientMutationId: payload.clientMutationId }).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -1016,6 +1127,16 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
                 })
               );
               closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
+              break;
+            }
+            if (
+              rejectIfDeviceBoundToOtherWs(payload, conn, {
+                collection: payload.collection,
+                recordId: payload.record?.id || payload.record_id,
+                clientMutationId,
+                explicitDevId: reqDevId,
+              }).blocked
+            ) {
               break;
             }
 
@@ -1112,6 +1233,16 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
               closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
               break;
             }
+            if (
+              rejectIfDeviceBoundToOtherWs(payload, conn, {
+                collection: payload.collection,
+                recordId: targetId,
+                clientMutationId,
+                explicitDevId: reqDevId,
+              }).blocked
+            ) {
+              break;
+            }
 
             const deleteRes = executeRecordDelete(ctx, {
               collection: payload.collection,
@@ -1181,6 +1312,15 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
                 })
               );
               closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
+              break;
+            }
+            if (
+              rejectIfDeviceBoundToOtherWs(payload, conn, {
+                collection: col,
+                clientMutationId: payload.clientMutationId,
+                explicitDevId: reqDevId,
+              }).blocked
+            ) {
               break;
             }
 
@@ -1508,6 +1648,9 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
               closeDeviceSockets(ctx, reqDevId, "DEVICE_REVOKED");
               break;
             }
+            if (rejectIfDeviceBoundToOtherWs(payload, conn, { explicitDevId: reqDevId }).blocked) {
+              break;
+            }
 
             if (clientResetVersion < ctx.systemResetVersion) {
               ws.send(
@@ -1539,6 +1682,21 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
                   })
                 );
                 closeDeviceSockets(ctx, mutDevId, "DEVICE_REVOKED");
+                batchAbortedRevoked = true;
+                break;
+              }
+              if (
+                rejectIfDeviceBoundToOtherWs(
+                  { ...m, sessionToken: m.sessionToken || m.token || payload.sessionToken },
+                  conn,
+                  {
+                    collection: m.collection,
+                    recordId: String(m.record?.id || m.id || m.recordId || ""),
+                    clientMutationId: m.id,
+                    explicitDevId: mutDevId,
+                  }
+                ).blocked
+              ) {
                 batchAbortedRevoked = true;
                 break;
               }
@@ -1718,6 +1876,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -1814,6 +1973,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -1908,6 +2068,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -1942,6 +2103,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             if (conn?.permission !== "FULL_ACCESS") {
               ws.send(
                 JSON.stringify({
@@ -1993,6 +2155,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -2030,6 +2193,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -2157,6 +2321,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             if (conn?.permission === "VIEW_ONLY") {
               ws.send(
                 JSON.stringify({ type: "ERROR", error: "PERMISSION DENIED: VIEW_ONLY", status: 403 })
@@ -2237,6 +2402,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             const connId = ctx.socketToConnectionId.get(ws) || connection_id;
             const conn = ctx.connectionRegistry.get(connId);
             if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
+            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
             const actText = String(payload.text || payload.action || "").trim();
             if (actText) {
               const newMsg: ChatMessage = {

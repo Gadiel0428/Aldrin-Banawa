@@ -47,7 +47,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { motion, AnimatePresence } from 'motion/react';
 import { SyncStatus } from './components/SyncStatus';
 import { LanguageProvider, LanguageSwitch, useI18n } from './i18n';
-import { verifyCentralCredentials, updateCentralPin } from './lib/centralApi';
+import { logoutCentralSession, updateCentralPin, verifyCentralCredentials } from './lib/centralApi';
 import { getApiBaseUrl, getStoredSessionToken } from './config/serverConfig';
 import { RegisteredAccount } from './types';
 import logger from './lib/logger';
@@ -504,6 +504,10 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
     const cleanUsername = (user.username || 'OPERATOR').toUpperCase();
     const cleanRole = (user.role || 'WAREHOUSE CLERK').toUpperCase();
     const cleanEmployeeId = (user.employeeId || '').toUpperCase();
+    if (isLoggedIn && currentEmployeeId && cleanEmployeeId !== currentEmployeeId.toUpperCase()) {
+      setLoginError('Please log out first before signing in with another operator account.');
+      return;
+    }
     const cleanPermission = user.permission || (cleanEmployeeId === 'JPMP-002' ? 'FULL_ACCESS' : 'LIMITED_ACCESS');
     const nowIso = new Date().toISOString();
 
@@ -591,6 +595,8 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
         }));
       } catch (e) {}
     }
+
+    void logoutCentralSession();
 
     setCurrentUser('');
     setCurrentRole('');
@@ -717,6 +723,10 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
       setLoginError(t('auth.deviceRevoked'));
       return;
     }
+    if (isLoggedIn && currentEmployeeId) {
+      setLoginError('Please log out first before signing in with another operator account.');
+      return;
+    }
 
     const rawInput = (loginEmployeeId || '').trim();
     const enteredPin = (loginPin || '').trim();
@@ -740,7 +750,11 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
         setLoginError(t('auth.deviceRevoked'));
         return;
       }
-      if (authErr?.code === 'DEVICE_LIMIT_REACHED' || authErr?.code === 'DEVICE_BOUND_TO_OTHER') {
+      if (
+        authErr?.code === 'DEVICE_LIMIT_REACHED' ||
+        authErr?.code === 'DEVICE_BOUND_TO_OTHER' ||
+        authErr?.code === 'DEVICE_BOUND_TO_OTHER_OPERATOR'
+      ) {
         setIsLoggingIn(false);
         setLoginError(authErr.message);
         return;
@@ -755,6 +769,10 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
   const handleQrLoginScan = async (scannedText: string) => {
     if (isDeviceRevokedRef.current) {
       setLoginError(t('auth.deviceRevoked'));
+      return;
+    }
+    if (isLoggedIn && currentEmployeeId) {
+      setLoginError('Please log out first before signing in with another operator account.');
       return;
     }
 
@@ -807,7 +825,11 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
         setLoginError(t('auth.deviceRevoked'));
         return;
       }
-      if (err?.code === 'DEVICE_LIMIT_REACHED' || err?.code === 'DEVICE_BOUND_TO_OTHER') {
+      if (
+        err?.code === 'DEVICE_LIMIT_REACHED' ||
+        err?.code === 'DEVICE_BOUND_TO_OTHER' ||
+        err?.code === 'DEVICE_BOUND_TO_OTHER_OPERATOR'
+      ) {
         setShowLoginQrScanner(false);
         setIsLoggingIn(false);
         setLoginError(err.message);

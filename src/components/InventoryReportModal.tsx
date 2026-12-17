@@ -31,6 +31,8 @@ import {
   formatPrintErrorMessage
 } from '../utils/printDocument';
 import { MaterialStockItem, MasterRegistryItem, getCustomerForPart } from '../types';
+import { formatStatusLabel, isQuarantineStatus, isRejectedStatus } from '../lib/statusLabels';
+import { formatUnitDisplay } from '../lib/displayAliases';
 import { 
   filterInventoryData, 
   generateInventoryReportPages, 
@@ -468,7 +470,7 @@ export default function InventoryReportModal({
                               {MISSING_UNIT_LABEL}
                             </span>
                           ) : (
-                            <span className="text-[10px] text-slate-600 font-semibold">{item.unit}</span>
+                            <span className="text-[10px] text-slate-600 font-semibold">{formatUnitDisplay(item.unit)}</span>
                           )}
                         </td>
                         <td className="p-2.5 whitespace-nowrap">
@@ -479,10 +481,10 @@ export default function InventoryReportModal({
                         <td className="p-2.5 whitespace-nowrap">
                           <span className={`text-[9px] font-bold font-mono px-2 py-0.5 rounded-full border ${
                             item.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                            item.status === 'QUARANTINE' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                            (isQuarantineStatus(item.status) || isRejectedStatus(item.status)) ? 'bg-rose-50 text-rose-700 border-rose-200' :
                             'bg-amber-50 text-amber-700 border-amber-200'
                           }`}>
-                            {item.status}
+                            {formatStatusLabel(item.status)}
                           </span>
                         </td>
                         <td className="p-2.5 whitespace-nowrap">

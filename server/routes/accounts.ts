@@ -26,10 +26,12 @@ import {
 } from "../services/auditService.ts";
 import {
   ensureSuperAdminSeed,
+  extractBearerToken,
   extractDeviceIdFromHttp,
   hashPinScrypt,
   isAuthorizedSuperAdmin,
   markUserTombstone,
+  rejectIfDeviceBoundToOtherHttp,
   rejectIfDeviceRevokedHttp,
   resolveRequestAuthContext,
   unmarkUserTombstone,
@@ -159,6 +161,7 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
               conn.role = matchedUser.role;
               conn.permission =
                 matchedUser.status === "INACTIVE" ? "VIEW_ONLY" : matchedUser.permission;
+              conn.sessionToken = sessionToken;
             }
           }
         }
@@ -194,10 +197,39 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
     }
   });
 
+  // REST API: Operator Logout (invalidates session token without unbinding device)
+  app.post("/api/accounts/logout", (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    const token = extractBearerToken(req);
+    const meta = mapRequestMetaFromApi(req);
+    const reqDevId = meta.deviceId;
+    const tokenSess = token ? ctx.sessionTokensMap.get(token) : undefined;
+    const actorEmpId = String(tokenSess?.employeeId || meta.employeeId || "").trim().toUpperCase();
+
+    if (token) {
+      ctx.sessionTokensMap.delete(token);
+    }
+
+    if (reqDevId || token) {
+      for (const conn of ctx.connectionRegistry.values()) {
+        const matchesDevice = reqDevId && (conn.device_id === reqDevId || conn.deviceId === reqDevId);
+        const matchesToken = token && conn.sessionToken === token;
+        if (matchesToken || (matchesDevice && (!actorEmpId || conn.employeeId.toUpperCase() === actorEmpId))) {
+          conn.employeeId = "";
+          conn.sessionToken = undefined;
+          conn.permission = "LIMITED_ACCESS";
+        }
+      }
+    }
+
+    return res.json({ success: true });
+  });
+
   // REST API: Update Account PIN
   app.post("/api/accounts/update-pin", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
 
       const {
         employeeId: cleanEmpId,
@@ -342,6 +374,7 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/accounts/register", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
       const auth = resolveRequestAuthContext(ctx, req);
       if (auth.permission === "VIEW_ONLY") {
         return res
@@ -466,6 +499,7 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/accounts/update", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
       const auth = resolveRequestAuthContext(ctx, req);
       if (auth.permission === "VIEW_ONLY") {
         return res
@@ -623,6 +657,7 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/accounts/delete", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
       const auth = resolveRequestAuthContext(ctx, req);
       if (auth.permission === "VIEW_ONLY") {
         return res
@@ -693,6 +728,7 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/accounts/clear-all-except-super-admin", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
 
       if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
         return res.status(403).json({

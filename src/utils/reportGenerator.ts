@@ -13,6 +13,7 @@ import {
   groupQuantitiesByUnit,
   resolveMasterDataUnit,
 } from '../../shared/units';
+import { formatStatusLabel } from '../lib/statusLabels';
 
 export interface ReportFilterOptions {
   dateRange: 'today' | '7days' | '30days' | 'all' | 'custom';
@@ -505,7 +506,7 @@ function generateReceivingVsIssuancePDF(
     r.lotNumber || 'N/A',
     formatQuantityWithUnit(r.quantity, r.unit),
     r.supplierOrDept || r.vendorSupplier || 'N/A',
-    r.iqcStatus === 'APPROVED_IQC' ? 'APPROVED' : r.iqcStatus === 'PENDING_IQC' ? 'PENDING' : 'REJECTED'
+    r.iqcStatus === 'APPROVED_IQC' ? 'APPROVED' : r.iqcStatus === 'PENDING_IQC' ? 'PENDING' : formatStatusLabel(r.iqcStatus) || 'REJECTED'
   ]);
 
   autoTable(doc, {

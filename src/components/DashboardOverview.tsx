@@ -35,6 +35,8 @@ import {
   Bell
 } from 'lucide-react';
 import { ExportMenu } from './ExportMenu';
+import { formatStatusLabel } from '../lib/statusLabels';
+import { formatUnitDisplay } from '../lib/displayAliases';
 import {
   MaterialStockItem,
   ReceivingRecord,
@@ -244,7 +246,7 @@ export default function DashboardOverview({
       id: d.id ? `del-${d.id}` : `del-${d.gatePassNumber || 'gp'}-${d.date || 'nodate'}-${idx}`,
       type: 'DELIVERY',
       title: `Dispatched ${formatQuantityWithUnit(d.quantity, d.unit)} (${d.modelName})`,
-      meta: `Gate Pass / Waybill: ${d.wayBill || d.gatePassNumber} | Status: ${d.status}`,
+      meta: `Gate Pass / Waybill: ${d.wayBill || d.gatePassNumber} | Status: ${formatStatusLabel(d.status)}`,
       date: d.date,
       badgeColor: 'bg-purple-50 text-purple-700 border-purple-200'
     }))
@@ -439,7 +441,7 @@ export default function DashboardOverview({
             {formatNumberForUnit(b.total)}
           </span>
           <span className={`text-[9px] font-bold font-mono shrink-0 ${b.isMissing ? 'text-rose-700 bg-rose-100 px-1 py-0.5 rounded' : unitColorClass}`}>
-            {b.displayUnit}
+            {b.isMissing ? b.displayUnit : formatUnitDisplay(b.displayUnit)}
           </span>
         </div>
       );
@@ -452,7 +454,7 @@ export default function DashboardOverview({
               {formatNumberForUnit(b.total)}
             </span>
             <span className={`text-[8px] font-bold ${b.isMissing ? 'text-rose-700' : unitColorClass}`}>
-              {b.displayUnit}
+              {b.isMissing ? b.displayUnit : formatUnitDisplay(b.displayUnit)}
             </span>
           </div>
         ))}
@@ -711,7 +713,7 @@ export default function DashboardOverview({
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        {group.displayUnit}
+                        {group.isMissing ? group.displayUnit : formatUnitDisplay(group.displayUnit)}
                       </button>
                     );
                   })}
@@ -738,7 +740,7 @@ export default function DashboardOverview({
                   style={{ backgroundColor: skuLineColors[idx % skuLineColors.length] }}
                 />
                 <span className="font-bold text-slate-800 truncate">{sku.partCode}</span>
-                <span className="text-[9px] text-slate-400">({sku.unit || MISSING_UNIT_LABEL})</span>
+                <span className="text-[9px] text-slate-400">({formatUnitDisplay(sku.unit) || MISSING_UNIT_LABEL})</span>
               </div>
             ))}
           </div>
@@ -1417,7 +1419,7 @@ export default function DashboardOverview({
                                 </span>
                               </div>
                               <div className="text-[11px] text-slate-500 font-mono">
-                                {item.location || t('common.na')} · {item.lotNumber || t('common.na')} · {item.status}
+                                {item.location || t('common.na')} · {item.lotNumber || t('common.na')} · {formatStatusLabel(item.status)}
                               </div>
                             </div>
                             <span className="font-mono font-bold text-rose-700 shrink-0 tabular-nums">
@@ -1463,7 +1465,7 @@ export default function DashboardOverview({
                                 <span>{entry.location || t('common.na')}</span>
                                 {entry.lotNumber && <span>{entry.lotNumber}</span>}
                                 {entry.customer && <span>{entry.customer}</span>}
-                                {entry.status && <span>{entry.status}</span>}
+                                {entry.status && <span>{formatStatusLabel(entry.status)}</span>}
                               </div>
                             </div>
 
@@ -1631,7 +1633,7 @@ export default function DashboardOverview({
                     <div className="flex justify-between border-b pb-1.5"><span className="text-slate-500">{t('receiving.arrivalClassLabel')}:</span> <span className="font-bold text-slate-900">{selectedTransaction.record.supplierOrDept || t('common.na')}</span></div>
                     <div className="flex justify-between border-b pb-1.5"><span className="text-slate-500">{t('dashboard.vendorLabel')}</span> <span className="font-bold text-slate-900">{selectedTransaction.record.vendorSupplier || t('common.na')}</span></div>
                     <div className="flex justify-between border-b pb-1.5"><span className="text-slate-500">{t('common.date')}:</span> <span className="font-bold text-slate-900">{selectedTransaction.record.date || selectedTransaction.record.receivedDate}</span></div>
-                    <div className="flex justify-between border-b pb-1.5"><span className="text-slate-500">{t('dashboard.iqcStatusLabel')}</span> <span className="font-bold text-indigo-700">{selectedTransaction.record.iqcStatus || 'APPROVED'}</span></div>
+                    <div className="flex justify-between border-b pb-1.5"><span className="text-slate-500">{t('dashboard.iqcStatusLabel')}</span> <span className="font-bold text-indigo-700">{formatStatusLabel(selectedTransaction.record.iqcStatus) || 'APPROVED'}</span></div>
                   </div>
                 ) : (
                   <div className="space-y-2 font-mono">

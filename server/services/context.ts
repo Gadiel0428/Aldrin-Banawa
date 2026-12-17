@@ -9,6 +9,7 @@ import fs from "fs";
 import type { WebSocket, WebSocketServer } from "ws";
 import type { ServerConfig } from "../config.ts";
 import { DEFAULT_MAX_DEVICES } from "../../shared/deviceLimit.ts";
+import { STARTER_LOCATION_REGISTRIES } from "../../shared/masterLocations.ts";
 import type {
   AuditTrailEntry,
   AuthorizedDevice,
@@ -112,6 +113,7 @@ export const STARTER_CATEGORY_REGISTRIES: MasterRegistryItem[] = [
 ];
 
 export const STARTER_BARCODE_PRESETS: MasterRegistryItem[] = [];
+export { STARTER_LOCATION_REGISTRIES };
 
 export const DEFAULT_SUPER_ADMIN: RegisteredAccount = {
   id: "USR-JPMP-002",
@@ -171,6 +173,7 @@ export interface ActiveConnectionRecord {
   userAgent?: string;
   accountId: string;
   warehouseId: string;
+  sessionToken?: string;
 }
 
 export interface SessionTokenEntry {
@@ -343,7 +346,7 @@ export function createServerContext(params: {
       deliveries: INITIAL_DELIVERIES.map((item: DeliveryRecord) => normalizeBaseRecord(item, systemResetVersion) as DeliveryRecord),
       envLogs: INITIAL_ENV_LOGS.map((item: EnvironmentalLog) => normalizeBaseRecord(item, systemResetVersion) as EnvironmentalLog),
       forkliftChecks: INITIAL_FORKLIFT_CHECKS.map((item: ForkliftChecklist) => normalizeBaseRecord(item, systemResetVersion) as ForkliftChecklist),
-      registries: [...STARTER_CATEGORY_REGISTRIES, ...STARTER_BARCODE_PRESETS],
+      registries: [...STARTER_CATEGORY_REGISTRIES, ...STARTER_LOCATION_REGISTRIES, ...STARTER_BARCODE_PRESETS],
       registeredUsers: [{ ...DEFAULT_SUPER_ADMIN }],
       stockMovements: [],
       operationalRoles: [...DEFAULT_OPERATIONAL_ROLES],

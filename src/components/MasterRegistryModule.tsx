@@ -36,8 +36,11 @@ import {
   normalizeUnitCode,
 } from '../../shared/units';
 import { useI18n } from '../i18n';
+import { formatUnitDisplay } from '../lib/displayAliases';
+import { STARTER_LOCATION_REGISTRIES, getActiveLocationOptions } from '../../shared/masterLocations';
 
 export const STARTER_BARCODE_PRESETS: MasterRegistryItem[] = [];
+export { STARTER_LOCATION_REGISTRIES };
 
 export const STARTER_CATEGORY_REGISTRIES: MasterRegistryItem[] = [
   { id: 'REG-CAT-RESIN', type: 'CATEGORY', code: 'CAT-RESIN', name: 'RESIN/RAW MATERIALS', description: 'Primary molding resin & raw material classification', status: 'ACTIVE', dateRegistered: '2026-10-02' },
@@ -52,6 +55,7 @@ export const STARTER_CATEGORY_REGISTRIES: MasterRegistryItem[] = [
 
 export const DEFAULT_MASTER_REGISTRIES: MasterRegistryItem[] = [
   ...STARTER_CATEGORY_REGISTRIES,
+  ...STARTER_LOCATION_REGISTRIES,
   ...STARTER_BARCODE_PRESETS,
 ];
 
@@ -93,6 +97,8 @@ export default function MasterRegistryModule({
       });
     return Array.from(list);
   }, [registries]);
+
+  const activeLocations = React.useMemo(() => getActiveLocationOptions(registries), [registries]);
 
   useEffect(() => {
     setActiveView(defaultView);
@@ -589,7 +595,7 @@ export default function MasterRegistryModule({
                       {item.type === 'BARCODE_PRESET' && (
                         <div className="text-[10px] font-mono text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
                           {normalizeUnitCode(item.unit) ? (
-                            <span>{t('masterRegistry.uomPrefix')} <strong className="text-slate-600">{normalizeUnitCode(item.unit)}</strong></span>
+                            <span>{t('masterRegistry.uomPrefix')} <strong className="text-slate-600">{formatUnitDisplay(normalizeUnitCode(item.unit))}</strong></span>
                           ) : (
                             <span className="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200 text-[9px] font-bold">
                               {MISSING_UNIT_LABEL}
@@ -845,7 +851,7 @@ export default function MasterRegistryModule({
                       >
                         <option value="" disabled>{t('masterRegistry.selectUomOpt')}</option>
                         {getAllSelectUomOptions(formUnit).map(uom => (
-                          <option key={uom} value={uom}>{uom}</option>
+                          <option key={uom} value={uom}>{formatUnitDisplay(uom)}</option>
                         ))}
                       </select>
                     </div>
@@ -871,11 +877,17 @@ export default function MasterRegistryModule({
                       <label className="block text-xs font-semibold text-slate-600 mb-1">{t('masterRegistry.defaultLocLabel')}</label>
                       <input 
                         type="text"
+                        list="preset-locations-list"
                         placeholder={t('masterRegistry.defaultLocPlaceholder')}
                         value={formLocation}
                         onChange={e => setFormLocation(e.target.value)}
                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-mono uppercase focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                       />
+                      <datalist id="preset-locations-list">
+                        {activeLocations.map(loc => (
+                          <option key={loc.id} value={loc.name} />
+                        ))}
+                      </datalist>
                     </div>
                   </div>
                 )}

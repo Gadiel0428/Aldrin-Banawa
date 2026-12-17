@@ -42,6 +42,7 @@ import {
 import { validateDeliveryRecord } from '../../shared/validation';
 import { getManilaTodayString } from '../lib/businessDate';
 import { useI18n } from '../i18n';
+import { formatUnitDisplay } from '../lib/displayAliases';
 
 interface DeliveryModuleProps {
   deliveries: DeliveryRecord[];
@@ -563,7 +564,7 @@ export default function DeliveryModule({
                     }`}
                   >
                     {getAllSelectUomOptions(unit).map(u => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                   {pickFieldErrors.unit && (
@@ -686,7 +687,7 @@ export default function DeliveryModule({
                                 {MISSING_UNIT_LABEL}
                               </span>
                             ) : (
-                              <span className="text-[11px] font-bold text-slate-600">{deliveryUnitRes.unit}</span>
+                              <span className="text-[11px] font-bold text-slate-600">{formatUnitDisplay(deliveryUnitRes.unit)}</span>
                             )}
                           </td>
                           <td className="p-4 space-y-1">
@@ -847,11 +848,11 @@ export default function DeliveryModule({
                                             ? 'bg-rose-50 text-rose-700 border-rose-200'
                                             : 'bg-blue-50 text-blue-800 border-blue-200'
                                         }`}>
-                                          {t('delivery.cardQtyColon')} {formatNumberForUnit(d.quantity)} {deliveryUnitRes.isMissing ? MISSING_UNIT_LABEL : deliveryUnitRes.unit}
+                                          {t('delivery.cardQtyColon')} {formatNumberForUnit(d.quantity)} {deliveryUnitRes.isMissing ? MISSING_UNIT_LABEL : formatUnitDisplay(deliveryUnitRes.unit)}
                                         </span>
                                         {matchedStock && matchedStockUnitRes && (
                                           <span className="bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-lg border border-emerald-200 font-mono">
-                                            {t('delivery.cardWhStockColon')} {formatNumberForUnit(matchedStock.quantity)} {matchedStockUnitRes.isMissing ? MISSING_UNIT_LABEL : matchedStockUnitRes.unit}
+                                            {t('delivery.cardWhStockColon')} {formatNumberForUnit(matchedStock.quantity)} {matchedStockUnitRes.isMissing ? MISSING_UNIT_LABEL : formatUnitDisplay(matchedStockUnitRes.unit)}
                                           </span>
                                         )}
                                       </div>
@@ -1510,7 +1511,7 @@ export default function DeliveryModule({
                   >
                     <option value="">{t('delivery.editSelectUomOpt')}</option>
                     {getAllSelectUomOptions(editingDelivery.unit).map(u => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                   {editFieldErrors.unit && (

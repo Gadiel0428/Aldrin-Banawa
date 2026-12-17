@@ -26,6 +26,7 @@ import { StockMovement, StockMovementType } from '../types/movement';
 import { MaterialStockItem } from '../types';
 import { generateAuthoritativeId } from '../lib/idGenerator';
 import { MISSING_UNIT_LABEL, normalizeUnitCode } from '../../shared/units';
+import { formatUnitDisplay } from '../lib/displayAliases';
 import { useI18n } from '../i18n';
 
 interface StockMovementProps {
@@ -259,7 +260,7 @@ export const StockMovementView: React.FC<StockMovementProps> = ({
                 filteredMovements.map((m) => {
                   const badge = getMovementBadge(m.type);
                   const isPositive = Number(m.quantity) > 0;
-                  const resolvedUnit = normalizeUnitCode(m.unit);
+                  const resolvedUnit = formatUnitDisplay(normalizeUnitCode(m.unit));
                   const unitDisplay = resolvedUnit || MISSING_UNIT_LABEL;
                   return (
                     <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
@@ -365,7 +366,7 @@ export const StockMovementView: React.FC<StockMovementProps> = ({
                 >
                   <option value="">{t('movements.selectMaterialOption')}</option>
                   {stocks.map((s) => {
-                    const u = normalizeUnitCode(s.unit) || MISSING_UNIT_LABEL;
+                    const u = formatUnitDisplay(normalizeUnitCode(s.unit)) || MISSING_UNIT_LABEL;
                     return (
                       <option key={s.id} value={s.id}>
                         {s.partCode} - {s.description} (Stock: {s.quantity} {u})

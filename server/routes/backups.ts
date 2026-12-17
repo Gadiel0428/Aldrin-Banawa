@@ -11,7 +11,11 @@ import type { Express, Request, Response } from "express";
 import type { ServerContext } from "../services/context.ts";
 import { mapRequestMetaFromApi } from "../api/mapper.ts";
 import { recordAuditTrail } from "../services/auditService.ts";
-import { isAuthorizedSuperAdmin, rejectIfDeviceRevokedHttp } from "../services/authService.ts";
+import {
+  isAuthorizedSuperAdmin,
+  rejectIfDeviceBoundToOtherHttp,
+  rejectIfDeviceRevokedHttp,
+} from "../services/authService.ts";
 import {
   commitDatabase,
   createDatabaseBackup,
@@ -47,6 +51,7 @@ export function registerBackupsRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/admin/backups/create", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
       if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
         return res.status(403).json({
           error:
@@ -81,6 +86,7 @@ export function registerBackupsRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/admin/backups/restore", (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
       if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
         return res.status(403).json({
           error:

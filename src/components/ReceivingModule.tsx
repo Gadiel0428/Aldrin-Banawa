@@ -51,6 +51,15 @@ import {
 import { validateReceivingRecord } from '../../shared/validation';
 import { getManilaTodayString } from '../lib/businessDate';
 import { useI18n } from '../i18n';
+import {
+  formatStatusLabel,
+  isQuarantineStatus,
+  isRejectedStatus,
+  NEW_RECORD_IQC_STATUSES,
+  NEW_RECORD_RETURN_STATUSES,
+} from '../lib/statusLabels';
+import { formatUnitDisplay } from '../lib/displayAliases';
+import { getActiveLocationOptions } from '../../shared/masterLocations';
 
 interface ReceivingModuleProps {
   receiving: ReceivingRecord[];
@@ -343,7 +352,7 @@ export default function ReceivingModule({
         location: matchedRegistry.location || effectiveStock?.location || 'Unassigned',
         partCode: matchedRegistry.code,
         category: matchedRegistry.category,
-        quantityLabel: effectiveStock ? `${effectiveStock.quantity.toLocaleString()} ${regUnit.unit || MISSING_UNIT_LABEL}` : undefined,
+        quantityLabel: effectiveStock ? `${effectiveStock.quantity.toLocaleString()} ${formatUnitDisplay(regUnit.unit) || MISSING_UNIT_LABEL}` : undefined,
         matchedSource: 'REGISTRY'
       };
     }
@@ -356,7 +365,7 @@ export default function ReceivingModule({
         lot: matchedStock.lotNumber || `LOT-${cleanCode}`,
         location: matchedStock.location || 'Unassigned',
         partCode: matchedStock.partCode,
-        quantityLabel: `${matchedStock.quantity.toLocaleString()} ${stkUnit.unit || MISSING_UNIT_LABEL}`,
+        quantityLabel: `${matchedStock.quantity.toLocaleString()} ${formatUnitDisplay(stkUnit.unit) || MISSING_UNIT_LABEL}`,
         matchedSource: 'STOCK'
       };
     }
@@ -789,7 +798,7 @@ export default function ReceivingModule({
       transferFormNumber: (isWipCategory || isDirectBomCategory) ? (transferFormNumber.trim() || undefined) : undefined,
       supplierOrDept,
       iqcStatus: (isIndirectBomCategory || isConsumableCategory || isOfficeSuppliesCategory) ? 'APPROVED_IQC' : (!isInternalSource(source) ? 'PENDING_IQC' : 'NA'),
-      status: hasConditionDiscrepancy ? 'QUARANTINED' : 'DRAFT',
+      status: hasConditionDiscrepancy ? 'QUARANTINE' : 'DRAFT',
       fifoColorCode: fifoColor,
       bom: isWipCategory ? bomItems : undefined,
       autoDeductBom: isWipCategory ? autoDeductBom : undefined,
@@ -881,7 +890,7 @@ export default function ReceivingModule({
       reason: retReason,
       condition: retCondition,
       iqcEvaluation: retCondition === 'Good' ? 'APPROVED_IQC' : 'PENDING_IQC',
-      status: retCondition === 'Good' ? 'APPROVED' : 'QUARANTINED',
+      status: retCondition === 'Good' ? 'APPROVED' : 'QUARANTINE',
       returnSlipFormNumber: retSlip
     };
 
@@ -1001,7 +1010,7 @@ export default function ReceivingModule({
           break;
         }
         case 'iqcStatus': {
-          result = (a.iqcStatus || '').localeCompare(b.iqcStatus || '');
+          result = formatStatusLabel(a.iqcStatus).localeCompare(formatStatusLabel(b.iqcStatus));
           break;
         }
         default:
@@ -1050,7 +1059,7 @@ export default function ReceivingModule({
           break;
         }
         case 'status': {
-          result = (a.status || '').localeCompare(b.status || '');
+          result = formatStatusLabel(a.status).localeCompare(formatStatusLabel(b.status));
           break;
         }
         default:
@@ -1060,8 +1069,15 @@ export default function ReceivingModule({
     });
   }, [filteredReturns, retSortField, retSortDirection]);
 
+  const activeLocations = useMemo(() => getActiveLocationOptions(registries), [registries]);
+
   return (
     <div className="space-y-6" id="receiving-module">
+      <datalist id="registered-locations-list">
+        {activeLocations.map(loc => (
+          <option key={loc.id} value={loc.name} />
+        ))}
+      </datalist>
       {/* Official Header Banner matching Dashboard Overview */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 p-5 rounded-2xl shadow-md border border-slate-800 flex flex-col md:flex-row md:justify-between md:items-center gap-4 text-white">
         <div>
@@ -1362,7 +1378,7 @@ export default function ReceivingModule({
                     >
                       <option value="">{t('receiving.selectUomOption')}</option>
                       {getAllSelectUomOptions(unit).map(u => (
-                        <option key={u} value={u}>{u}</option>
+                        <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                       ))}
                     </select>
                     {receivingFieldErrors.unit && (
@@ -1432,11 +1448,6 @@ export default function ReceivingModule({
                         {localizeValidation(receivingFieldErrors.location)}
                       </p>
                     )}
-                    <datalist id="registered-locations-list">
-                      {registries.filter(r => r.type === 'LOCATION' && r.status === 'ACTIVE').map(loc => (
-                        <option key={loc.id} value={loc.name} />
-                      ))}
-                    </datalist>
                   </div>
 
                   <div>
@@ -1743,7 +1754,7 @@ export default function ReceivingModule({
                           : 'bg-white text-slate-800 border-slate-200'
                       }`}
                     >
-                      {b.total.toLocaleString()} {b.displayUnit}
+                      {b.total.toLocaleString()} {b.isMissing ? b.displayUnit : formatUnitDisplay(b.displayUnit)}
                     </span>
                   ))}
                 </div>
@@ -1965,7 +1976,7 @@ export default function ReceivingModule({
                                       {t('common.missingUnit')}
                                     </span>
                                   ) : (
-                                    recUnit.unit
+                                    formatUnitDisplay(recUnit.unit)
                                   )}
                                 </>
                               );
@@ -2034,7 +2045,7 @@ export default function ReceivingModule({
                               </span>
                             ) : (
                               <span className="bg-rose-50 border border-rose-100 text-rose-700 px-2 py-1 rounded font-semibold text-[10px]">
-                                {t('receiving.iqcRejectedBadge')}
+                                {formatStatusLabel(r.iqcStatus)}
                               </span>
                             )}
                           </td>
@@ -2054,13 +2065,13 @@ export default function ReceivingModule({
                                       confirmVariant: 'primary',
                                       onConfirm: () => onUpdateIqc(r.id, 'APPROVED_IQC')
                                     });
-                                  } else if (val === 'REJECT') {
+                                  } else if (val === 'REJECTED' || val === 'REJECT') {
                                     setConfirmAction({
                                       title: t('receiving.confirmRejectIqcTitle'),
                                       message: t('receiving.confirmRejectIqcMsg', { id: r.rrNumber || r.id, partCode: r.partCode }),
                                       confirmLabel: t('receiving.confirmYesRejectIqc'),
                                       confirmVariant: 'danger',
-                                      onConfirm: () => onUpdateIqc(r.id, 'REJECTED_IQC')
+                                      onConfirm: () => onUpdateIqc(r.id, 'REJECTED')
                                     });
                                   } else if (val === 'EDIT') {
                                     setEditReceivingFieldErrors({});
@@ -2085,7 +2096,7 @@ export default function ReceivingModule({
                                 {r.iqcStatus === 'PENDING_IQC' && (
                                   <>
                                     <option value="APPROVE">✅ {t('receiving.actionApproveIqc')}</option>
-                                    <option value="REJECT">❌ {t('receiving.actionRejectIqc')}</option>
+                                    <option value="REJECTED">❌ REJECTED</option>
                                   </>
                                 )}
                                 <option value="EDIT">📝 {t('receiving.actionEditRecord')}</option>
@@ -2144,12 +2155,12 @@ export default function ReceivingModule({
                                         <span className="bg-indigo-50 text-indigo-800 font-bold px-2.5 py-1 rounded-lg border border-indigo-200 font-mono">
                                           {(() => {
                                             const recUnit = resolveMasterDataUnit(r, registries, stocks);
-                                            return `${t('receiving.cardQtyLabel')} ${r.quantity.toLocaleString()} ${recUnit.unit || MISSING_UNIT_LABEL}`;
+                                            return `${t('receiving.cardQtyLabel')} ${r.quantity.toLocaleString()} ${formatUnitDisplay(recUnit.unit) || MISSING_UNIT_LABEL}`;
                                           })()}
                                         </span>
                                         {matchedStock && (
                                           <span className="bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-lg border border-emerald-200 font-mono">
-                                            {t('receiving.activeStockLabel')} {matchedStock.quantity.toLocaleString()} {resolveMasterDataUnit(matchedStock, registries, stocks).unit || MISSING_UNIT_LABEL}
+                                            {t('receiving.activeStockLabel')} {matchedStock.quantity.toLocaleString()} {formatUnitDisplay(resolveMasterDataUnit(matchedStock, registries, stocks).unit) || MISSING_UNIT_LABEL}
                                           </span>
                                         )}
                                       </div>
@@ -2217,7 +2228,7 @@ export default function ReceivingModule({
                                               {r.bom.map((b, idx) => (
                                                 <div key={idx} className="flex justify-between items-center text-[10px] font-mono text-slate-600 leading-tight">
                                                   <span className="truncate max-w-[150px]" title={`${b.partCode}: ${b.description}`}>{b.partCode}</span>
-                                                  <span className="font-bold text-slate-800">{b.quantityRequired} {normalizeUnitCode(b.unit) || MISSING_UNIT_LABEL}</span>
+                                                  <span className="font-bold text-slate-800">{b.quantityRequired} {formatUnitDisplay(normalizeUnitCode(b.unit)) || MISSING_UNIT_LABEL}</span>
                                                 </div>
                                               ))}
                                             </div>
@@ -2321,7 +2332,7 @@ export default function ReceivingModule({
                                                 </span>
                                               ) : (
                                                 <span className="bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-bold text-[10px]">
-                                                  {t('receiving.rejectedIqcLong')}
+                                                  {formatStatusLabel(r.iqcStatus)}
                                                 </span>
                                               )}
                                             </div>
@@ -2369,7 +2380,7 @@ export default function ReceivingModule({
                                                     message: t('receiving.confirmRejectIqcMsg', { id: r.rrNumber || r.id, partCode: r.partCode }),
                                                     confirmLabel: t('receiving.confirmYesRejectIqc'),
                                                     confirmVariant: 'danger',
-                                                    onConfirm: () => onUpdateIqc(r.id, 'REJECTED_IQC')
+                                                    onConfirm: () => onUpdateIqc(r.id, 'REJECTED')
                                                   });
                                                 }}
                                                 className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold transition-colors cursor-pointer"
@@ -2585,7 +2596,7 @@ export default function ReceivingModule({
                   >
                     <option value="">{t('receiving.selectUomOption')}</option>
                     {getAllSelectUomOptions(retUnit).map(u => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                 </div>
@@ -2595,7 +2606,8 @@ export default function ReceivingModule({
                   <input 
                     type="text"
                     required
-                    placeholder="e.g. Injection Molding Dept"
+                    list="registered-locations-list"
+                    placeholder="e.g. Printing & Assembly Dept / Zone A"
                     value={retDept}
                     onChange={e => setRetDept(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-slate-400 focus:outline-none"
@@ -2674,7 +2686,7 @@ export default function ReceivingModule({
                           : 'bg-white text-slate-800 border-slate-200'
                       }`}
                     >
-                      {b.total.toLocaleString()} {b.displayUnit}
+                      {b.total.toLocaleString()} {b.isMissing ? b.displayUnit : formatUnitDisplay(b.displayUnit)}
                     </span>
                   ))}
                 </div>
@@ -2876,7 +2888,7 @@ export default function ReceivingModule({
                                       {t('common.missingUnit')}
                                     </span>
                                   ) : (
-                                    retUnitInfo.unit
+                                    formatUnitDisplay(retUnitInfo.unit)
                                   )}
                                 </>
                               );
@@ -2893,11 +2905,11 @@ export default function ReceivingModule({
                           <td className="p-4">
                             {r.status === 'APPROVED' ? (
                               <span className="bg-emerald-50 text-emerald-700 px-2 py-1 rounded font-semibold text-[10px] border border-emerald-100">
-                                {t('receiving.acceptedToStocksBadge')}
+                                {formatStatusLabel(r.status)}
                               </span>
                             ) : (
                               <span className="bg-rose-50 text-rose-700 px-2 py-1 rounded font-semibold text-[10px] border border-rose-100">
-                                {t('receiving.quarantineRestrictedBadge')}
+                                {formatStatusLabel(r.status)}
                               </span>
                             )}
                           </td>
@@ -2940,7 +2952,7 @@ export default function ReceivingModule({
                                 id={`action-select-ret-${r.id}`}
                               >
                                 <option value="" disabled>{t('receiving.actionsPlaceholder')}</option>
-                                {r.status === 'QUARANTINED' && (
+                                {isQuarantineStatus(r.status) && (
                                   <option value="APPROVE">✅ {t('receiving.actionPassQualityApprove')}</option>
                                 )}
                                 <option value="EDIT">📝 {t('receiving.actionEditRecord')}</option>
@@ -2983,7 +2995,7 @@ export default function ReceivingModule({
                                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
                                                 : 'bg-rose-50 text-rose-700 border border-rose-200'
                                             }`}>
-                                              {r.status === 'APPROVED' ? t('receiving.acceptedToStocksBadge') : t('receiving.quarantineRestrictedBadge')}
+                                              {formatStatusLabel(r.status)}
                                             </span>
                                           </div>
                                           <p className="text-xs text-slate-500 mt-0.5">
@@ -2999,12 +3011,12 @@ export default function ReceivingModule({
                                         <span className="bg-purple-50 text-purple-800 font-bold px-2.5 py-1 rounded-lg border border-purple-200 font-mono">
                                           {(() => {
                                             const retUnitInfo = resolveMasterDataUnit(r, registries, stocks);
-                                            return `${t('receiving.cardReturnQtyLabel')} ${r.quantity.toLocaleString()} ${retUnitInfo.unit || MISSING_UNIT_LABEL}`;
+                                            return `${t('receiving.cardReturnQtyLabel')} ${r.quantity.toLocaleString()} ${formatUnitDisplay(retUnitInfo.unit) || MISSING_UNIT_LABEL}`;
                                           })()}
                                         </span>
                                         {matchedStock && (
                                           <span className="bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-lg border border-emerald-200 font-mono">
-                                            {t('receiving.activeStockLabel')} {matchedStock.quantity.toLocaleString()} {resolveMasterDataUnit(matchedStock, registries, stocks).unit || MISSING_UNIT_LABEL}
+                                            {t('receiving.activeStockLabel')} {matchedStock.quantity.toLocaleString()} {formatUnitDisplay(resolveMasterDataUnit(matchedStock, registries, stocks).unit) || MISSING_UNIT_LABEL}
                                           </span>
                                         )}
                                       </div>
@@ -3080,13 +3092,13 @@ export default function ReceivingModule({
                                                 </span>
                                               ) : (
                                                 <span className="bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-bold text-[10px]">
-                                                  {t('receiving.cardHeldQuarantine')}
+                                                  {formatStatusLabel(r.status)}
                                                 </span>
                                               )}
                                             </div>
                                           </div>
 
-                                          {effectiveCanEdit && r.status === 'QUARANTINED' && (
+                                          {effectiveCanEdit && isQuarantineStatus(r.status) && (
                                             <div className="pt-2" data-no-expand="true">
                                               <button
                                                 type="button"
@@ -3247,7 +3259,7 @@ export default function ReceivingModule({
                   >
                     <option value="">{t('receiving.selectUomOption')}</option>
                     {getAllSelectUomOptions(editingReceiving.unit).map(u => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                   {editReceivingFieldErrors.unit && (
@@ -3296,14 +3308,15 @@ export default function ReceivingModule({
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">{t('receiving.colIqcStatus')}</label>
                   <select 
-                    value={editingReceiving.iqcStatus}
+                    value={isRejectedStatus(editingReceiving.iqcStatus) ? 'REJECTED' : editingReceiving.iqcStatus}
                     onChange={e => setEditingReceiving({ ...editingReceiving, iqcStatus: e.target.value as any })}
                     className="w-full border border-slate-200 px-3 py-1.5 rounded focus:ring-1 focus:ring-indigo-500 font-bold"
                   >
-                    <option value="PENDING_IQC">{t('receiving.editModalIqcPendingOpt')}</option>
-                    <option value="APPROVED_IQC">{t('receiving.editModalIqcApprovedOpt')}</option>
-                    <option value="REJECTED_IQC">{t('receiving.editModalIqcRejectedOpt')}</option>
-                    <option value="NA">{t('receiving.editModalIqcNaOpt')}</option>
+                    {NEW_RECORD_IQC_STATUSES.map(opt => (
+                      <option key={opt} value={opt}>
+                        {opt === 'PENDING_IQC' ? t('receiving.editModalIqcPendingOpt') : opt === 'APPROVED_IQC' ? t('receiving.editModalIqcApprovedOpt') : opt === 'NA' ? t('receiving.editModalIqcNaOpt') : 'REJECTED'}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -3346,6 +3359,7 @@ export default function ReceivingModule({
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">{t('receiving.editModalLocationLabel')}</label>
                   <input 
                     type="text" 
+                    list="registered-locations-list"
                     value={editingReceiving.location || ''}
                     onChange={e => {
                       setEditingReceiving({ ...editingReceiving, location: e.target.value });
@@ -3599,6 +3613,7 @@ export default function ReceivingModule({
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">{t('receiving.colDepartment')}</label>
                   <input 
                     type="text" 
+                    list="registered-locations-list"
                     value={editingReturn.department}
                     onChange={e => setEditingReturn({ ...editingReturn, department: e.target.value })}
                     className="w-full border border-slate-200 px-3 py-1.5 rounded focus:ring-1 focus:ring-indigo-500"
@@ -3672,7 +3687,7 @@ export default function ReceivingModule({
                   >
                     <option value="">{t('receiving.selectUomOption')}</option>
                     {getAllSelectUomOptions(editingReturn.unit).map(u => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                 </div>
@@ -3704,13 +3719,15 @@ export default function ReceivingModule({
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">{t('common.status')}</label>
                   <select 
-                    value={editingReturn.status}
+                    value={formatStatusLabel(editingReturn.status)}
                     onChange={e => setEditingReturn({ ...editingReturn, status: e.target.value as any })}
                     className="w-full border border-slate-200 px-3 py-1.5 rounded focus:ring-1 focus:ring-indigo-500 font-bold"
                   >
-                    <option value="PENDING">{t('receiving.editReturnStatusPending')}</option>
-                    <option value="APPROVED">{t('receiving.editReturnStatusApproved')}</option>
-                    <option value="QUARANTINED">{t('receiving.editReturnStatusQuarantined')}</option>
+                    {NEW_RECORD_RETURN_STATUSES.map(statusOpt => (
+                      <option key={statusOpt} value={statusOpt}>
+                        {statusOpt}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

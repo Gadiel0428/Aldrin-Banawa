@@ -16,6 +16,7 @@ import { fetchProducts, upsertProduct } from '../database/products';
 import { subscribeToProducts } from '../database/realtime';
 import { getAllSelectUomOptions, MISSING_UNIT_LABEL, normalizeUnitCode } from '../../shared/units';
 import { useI18n } from '../i18n';
+import { formatUnitDisplay } from '../lib/displayAliases';
 
 export interface ProductListProps {
   categories?: string[];
@@ -156,7 +157,7 @@ export const ProductList: React.FC<ProductListProps> = ({ categories = [] }) => 
               <div>
                 <span className="text-slate-400 text-[10px] uppercase">{t('products.labelUnit')}</span>
                 <div className="font-semibold text-slate-700 dark:text-slate-300">
-                  {resolvedUnit || (
+                  {formatUnitDisplay(resolvedUnit) || (
                     <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/30 text-[10px] font-mono">
                       {MISSING_UNIT_LABEL}
                     </span>
@@ -166,7 +167,7 @@ export const ProductList: React.FC<ProductListProps> = ({ categories = [] }) => 
               <div>
                 <span className="text-slate-400 text-[10px] uppercase">{t('products.minSafetyStock')}</span>
                 <div className="font-semibold text-slate-700 dark:text-slate-300">
-                  {prod.min_stock} {resolvedUnit || MISSING_UNIT_LABEL}
+                  {prod.min_stock} {formatUnitDisplay(resolvedUnit) || MISSING_UNIT_LABEL}
                 </div>
               </div>
             </div>
@@ -226,7 +227,7 @@ export const ProductList: React.FC<ProductListProps> = ({ categories = [] }) => 
                   >
                     <option value="">{t('products.selectUnitOption')}</option>
                     {getAllSelectUomOptions(unit).map((u) => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                     ))}
                   </select>
                 </div>

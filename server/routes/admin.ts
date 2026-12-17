@@ -35,12 +35,14 @@ import {
   extractDeviceIdFromHttp,
   isAuthorizedSuperAdmin,
   isDeviceRevoked,
+  rejectIfDeviceBoundToOtherHttp,
   rejectIfDeviceRevokedHttp,
   resolveRequestAuthContext,
 } from "../services/authService.ts";
 import { commitDatabase } from "../services/backupService.ts";
 import {
   bindAuthorizedDeviceRecord,
+  reassignDeviceToOperator,
   unbindDeviceFromOperator,
 } from "../services/deviceLimitService.ts";
 import {
@@ -212,7 +214,9 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
   });
 
   app.post("/api/devices/authorize", (req: Request, res: Response) => {
-    if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+    const requesterDeviceId = String(req.headers["x-device-id"] || "").trim();
+    if (rejectIfDeviceRevokedHttp(ctx, req, res, requesterDeviceId)) return;
+    if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, requesterDeviceId)) return;
     const devAuth = mapDeviceAuthorizeFromApi(req.body);
     if (!devAuth.deviceId) return res.status(400).json({ error: "deviceId required" });
 
@@ -227,15 +231,8 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
     const nowIso = new Date().toISOString();
 
     const existing = ctx.authorizedDevicesMap.get(cleanDeviceId);
-    const prevBoundEmpId = String(existing?.boundEmployeeId || existing?.employeeId || "")
-      .trim()
-      .toUpperCase();
-    const reqEmpId = (
-      devAuth.employeeId ||
-      existing?.boundEmployeeId ||
-      existing?.employeeId ||
-      (cleanDeviceId === ctx.primaryDeviceId ? "JPMP-002" : "")
-    )
+    const prevBoundEmpId = String(existing?.boundEmployeeId || "").trim().toUpperCase();
+    const reqEmpId = String(devAuth.employeeId || existing?.boundEmployeeId || "")
       .trim()
       .toUpperCase();
     const boundAccount = reqEmpId
@@ -298,7 +295,9 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
   });
 
   app.post("/api/devices/unbind", (req: Request, res: Response) => {
-    if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+    const requesterDeviceId = String(req.headers["x-device-id"] || "").trim();
+    if (rejectIfDeviceRevokedHttp(ctx, req, res, requesterDeviceId)) return;
+    if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, requesterDeviceId)) return;
     if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
       return res
         .status(403)
@@ -316,7 +315,7 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
       return res.status(400).json({ error: "deviceId required" });
     }
 
-    const auth = resolveRequestAuthContext(ctx, req);
+    const auth = resolveRequestAuthContext(ctx, req, requesterDeviceId);
     const result = unbindDeviceFromOperator(ctx, {
       deviceId: targetDeviceId,
       actorName: auth.account?.username || req.body?.author || "SUPER ADMINISTRATOR",
@@ -335,9 +334,75 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
     });
   });
 
+  app.post("/api/devices/reassign", (req: Request, res: Response) => {
+    const requesterDeviceId = String(req.headers["x-device-id"] || "").trim();
+    if (rejectIfDeviceRevokedHttp(ctx, req, res, requesterDeviceId)) return;
+    if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, requesterDeviceId)) return;
+    if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
+      return res
+        .status(403)
+        .json({ error: "PERMISSION_DENIED: Only Super Administrator can reassign devices." });
+    }
+
+    const targetDeviceId = String(
+      req.body?.targetDeviceId ??
+        req.body?.target_device_id ??
+        req.body?.deviceId ??
+        req.body?.device_id ??
+        ""
+    ).trim();
+    const targetEmployeeId = String(
+      req.body?.targetEmployeeId ??
+        req.body?.target_employee_id ??
+        req.body?.newEmployeeId ??
+        req.body?.employeeId ??
+        req.body?.employee_id ??
+        ""
+    )
+      .trim()
+      .toUpperCase();
+
+    if (!targetDeviceId) {
+      return res.status(400).json({ error: "deviceId required" });
+    }
+    if (!targetEmployeeId) {
+      return res.status(400).json({ error: "targetEmployeeId required" });
+    }
+
+    const auth = resolveRequestAuthContext(ctx, req, requesterDeviceId);
+    const result = reassignDeviceToOperator(ctx, {
+      deviceId: targetDeviceId,
+      targetEmployeeId,
+      actorName: auth.account?.username || req.body?.author || "SUPER ADMINISTRATOR",
+      actorEmployeeId: auth.employeeId || "JPMP-002",
+    });
+
+    if (!result.success) {
+      return res.status(result.status).json({ success: false, error: result.error });
+    }
+
+    return res.json({
+      success: true,
+      device: result.device,
+      previousEmployeeId: result.previousEmployeeId,
+      previousUsername: result.previousUsername,
+      targetEmployeeId: result.targetEmployeeId,
+      targetUsername: result.targetUsername,
+    });
+  });
+
   app.post("/api/devices/revoke", (req: Request, res: Response) => {
-    if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
-    const { deviceId } = mapRequestMetaFromApi(req);
+    const requesterDeviceId = String(req.headers["x-device-id"] || "").trim();
+    if (rejectIfDeviceRevokedHttp(ctx, req, res, requesterDeviceId)) return;
+    if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, requesterDeviceId)) return;
+    const targetDeviceId = String(
+      req.body?.targetDeviceId ??
+        req.body?.target_device_id ??
+        req.body?.deviceId ??
+        req.body?.device_id ??
+        requesterDeviceId
+    ).trim();
+    const deviceId = targetDeviceId;
     if (!deviceId) return res.status(400).json({ error: "deviceId required" });
 
     if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
@@ -397,6 +462,7 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
         closeDeviceSockets(ctx, targetDeviceId, "DEVICE_REVOKED");
         return res.status(403).json({ error: "DEVICE_REVOKED" });
       }
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, targetDeviceId)) return;
 
       if (!ctx.authorizedDevicesMap.has(targetDeviceId)) {
         ctx.authorizedDevicesMap.set(targetDeviceId, {
@@ -547,6 +613,7 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
   // Super Admin Trigger On-Demand Stock Ledger Reconciliation
   app.post("/api/admin/reconcile", (req: Request, res: Response) => {
     if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+    if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
     if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
       return res.status(403).json({
         error: "PERMISSION_DENIED: Only Super Administrator is authorized to run stock reconciliation.",
@@ -564,6 +631,7 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
   // Super Admin Rebuild Stock Movements Migration (Idempotent)
   app.post("/api/admin/migrate-movements", (req: Request, res: Response) => {
     if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+    if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
     if (!isAuthorizedSuperAdmin(ctx, req, commitDatabase)) {
       return res.status(403).json({
         error: "PERMISSION_DENIED: Only Super Administrator is authorized to run movement migration.",
@@ -605,6 +673,7 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
 
   app.post("/api/print-check-logs", (req: Request, res: Response) => {
     if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+    if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
     const auth = resolveRequestAuthContext(ctx, req);
     if (auth.permission === "VIEW_ONLY") {
       return res.status(403).json({

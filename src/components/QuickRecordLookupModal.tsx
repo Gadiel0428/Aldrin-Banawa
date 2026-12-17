@@ -32,6 +32,8 @@ import {
 } from '../types';
 import { MISSING_UNIT_LABEL, resolveMasterDataUnit } from '../../shared/units';
 import { useI18n } from '../i18n';
+import { formatStatusLabel, isQuarantineStatus, isRejectedStatus } from '../lib/statusLabels';
+import { formatUnitDisplay } from '../lib/displayAliases';
 
 export interface QuickRecordLookupModalProps {
   isOpen: boolean;
@@ -476,10 +478,10 @@ export default function QuickRecordLookupModal({
 
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase font-mono ${
                                 item.status === 'APPROVED' ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800' :
-                                item.status === 'QUARANTINE' ? 'bg-amber-950/80 text-amber-400 border border-amber-800' :
+                                isQuarantineStatus(item.status) ? 'bg-amber-950/80 text-amber-400 border border-amber-800' :
                                 'bg-rose-950/80 text-rose-400 border border-rose-800'
                               }`}>
-                                {item.status}
+                                {formatStatusLabel(item.status)}
                               </span>
                             </div>
 
@@ -510,7 +512,7 @@ export default function QuickRecordLookupModal({
                                           {MISSING_UNIT_LABEL}
                                         </span>
                                       ) : (
-                                        <span className="text-xs text-slate-300 font-normal">{res.unit}</span>
+                                        <span className="text-xs text-slate-300 font-normal">{formatUnitDisplay(res.unit)}</span>
                                       )}
                                     </span>
                                   );
@@ -585,9 +587,10 @@ export default function QuickRecordLookupModal({
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase font-mono ${
                                 item.iqcStatus === 'APPROVED_IQC' ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800' :
                                 item.iqcStatus === 'PENDING_IQC' ? 'bg-amber-950/80 text-amber-400 border border-amber-800' :
+                                isRejectedStatus(item.iqcStatus) ? 'bg-rose-950/80 text-rose-400 border border-rose-800' :
                                 'bg-rose-950/80 text-rose-400 border border-rose-800'
                               }`}>
-                                {item.iqcStatus || 'PENDING'}
+                                {formatStatusLabel(item.iqcStatus) || 'PENDING'}
                               </span>
                             </div>
 
@@ -608,7 +611,7 @@ export default function QuickRecordLookupModal({
                                           {MISSING_UNIT_LABEL}
                                         </span>
                                       ) : (
-                                        <span className="text-xs text-slate-300 font-normal">{res.unit}</span>
+                                        <span className="text-xs text-slate-300 font-normal">{formatUnitDisplay(res.unit)}</span>
                                       )}
                                     </span>
                                   );
@@ -700,7 +703,7 @@ export default function QuickRecordLookupModal({
                                           {MISSING_UNIT_LABEL}
                                         </span>
                                       ) : (
-                                        <span className="text-xs text-slate-300 font-normal">{res.unit}</span>
+                                        <span className="text-xs text-slate-300 font-normal">{formatUnitDisplay(res.unit)}</span>
                                       )}
                                     </span>
                                   );
@@ -771,7 +774,7 @@ export default function QuickRecordLookupModal({
                                 item.status === 'LOADED' ? 'bg-indigo-950/80 text-indigo-400 border border-indigo-800' :
                                 'bg-amber-950/80 text-amber-400 border border-amber-800'
                               }`}>
-                                {item.status || 'PENDING'}
+                                {formatStatusLabel(item.status) || 'PENDING'}
                               </span>
                             </div>
 
@@ -794,7 +797,7 @@ export default function QuickRecordLookupModal({
                                           {MISSING_UNIT_LABEL}
                                         </span>
                                       ) : (
-                                        <span className="text-xs text-slate-300 font-normal">{res.unit}</span>
+                                        <span className="text-xs text-slate-300 font-normal">{formatUnitDisplay(res.unit)}</span>
                                       )}
                                     </span>
                                   );
@@ -882,7 +885,7 @@ export default function QuickRecordLookupModal({
                                           {MISSING_UNIT_LABEL}
                                         </span>
                                       ) : (
-                                        <span className="text-xs text-slate-300 font-normal">{res.unit}</span>
+                                        <span className="text-xs text-slate-300 font-normal">{formatUnitDisplay(res.unit)}</span>
                                       )}
                                     </span>
                                   );
@@ -936,7 +939,7 @@ export default function QuickRecordLookupModal({
                               </div>
 
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase font-mono bg-cyan-950/80 text-cyan-400 border border-cyan-800">
-                                {item.status || 'ACTIVE'}
+                                {formatStatusLabel(item.status) || 'ACTIVE'}
                               </span>
                             </div>
 
@@ -952,7 +955,7 @@ export default function QuickRecordLookupModal({
                               <div>
                                 <span className="text-[10px] text-slate-400 font-mono block">UNIT</span>
                                 {(() => {
-                                  const u = resolveMasterDataUnit({ unit: item.unit, partCode: item.code }, registries).unit;
+                                  const u = formatUnitDisplay(resolveMasterDataUnit({ unit: item.unit, partCode: item.code }, registries).unit);
                                   return u ? (
                                     <span className="text-cyan-300 font-mono font-bold block">{u}</span>
                                   ) : (

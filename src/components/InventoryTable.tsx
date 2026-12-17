@@ -17,6 +17,7 @@ import { fetchInventory, fetchWarehouses } from '../database/inventory';
 import { subscribeToInventory } from '../database/realtime';
 import { MISSING_UNIT_LABEL, normalizeUnitCode } from '../../shared/units';
 import { useI18n } from '../i18n';
+import { formatUnitDisplay } from '../lib/displayAliases';
 
 interface InventoryTableProps {
   onSelectProduct?: (productId: string) => void;
@@ -171,7 +172,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ onSelectProduct 
                         <span className={isOut ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-slate-900 dark:text-slate-100'}>
                           {qty.toLocaleString()}{' '}
                           {resolvedUnit ? (
-                            resolvedUnit
+                            formatUnitDisplay(resolvedUnit)
                           ) : (
                             <span className="ml-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/30 text-[10px]">
                               {MISSING_UNIT_LABEL}

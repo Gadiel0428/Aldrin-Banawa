@@ -20,7 +20,7 @@ import { broadcast } from "./realtimeService.ts";
 export interface DeviceSignInResult {
   allowed: boolean;
   status?: number;
-  errorCode?: "DEVICE_LIMIT_REACHED" | "DEVICE_BOUND_TO_OTHER";
+  errorCode?: "DEVICE_LIMIT_REACHED" | "DEVICE_BOUND_TO_OTHER" | "DEVICE_BOUND_TO_OTHER_OPERATOR";
   error?: string;
   newlyBound?: boolean;
 }
@@ -32,6 +32,17 @@ export interface UnbindDeviceResult {
   device?: AuthorizedDevice;
   previousEmployeeId?: string;
   previousUsername?: string;
+}
+
+export interface ReassignDeviceResult {
+  success: boolean;
+  status: number;
+  error?: string;
+  device?: AuthorizedDevice;
+  previousEmployeeId?: string;
+  previousUsername?: string;
+  targetEmployeeId?: string;
+  targetUsername?: string;
 }
 
 export function bindAuthorizedDeviceRecord(
@@ -46,6 +57,34 @@ export function bindAuthorizedDeviceRecord(
   devRec.permission = account.permission;
   devRec.boundAt = boundAtIso;
   return devRec;
+}
+
+export function invalidateDeviceSessions(
+  ctx: ServerContext,
+  deviceId: string,
+  exceptEmployeeId?: string
+): void {
+  const cleanDeviceId = String(deviceId || "").trim();
+  if (!cleanDeviceId) return;
+  const keepEmpUpper = exceptEmployeeId ? String(exceptEmployeeId).trim().toUpperCase() : "";
+
+  for (const [token, sess] of ctx.sessionTokensMap.entries()) {
+    const sessDev = String(sess.deviceId || "").trim();
+    const sessEmp = String(sess.employeeId || "").trim().toUpperCase();
+    if (sessDev === cleanDeviceId && (!keepEmpUpper || sessEmp !== keepEmpUpper)) {
+      ctx.sessionTokensMap.delete(token);
+    }
+  }
+
+  for (const conn of ctx.connectionRegistry.values()) {
+    const connDev = String(conn.deviceId || conn.device_id || "").trim();
+    const connEmp = String(conn.employeeId || "").trim().toUpperCase();
+    if (connDev === cleanDeviceId && (!keepEmpUpper || connEmp !== keepEmpUpper)) {
+      conn.employeeId = "";
+      conn.sessionToken = undefined;
+      conn.permission = "LIMITED_ACCESS";
+    }
+  }
 }
 
 export function evaluateSignInDeviceBinding(
@@ -68,32 +107,18 @@ export function evaluateSignInDeviceBinding(
   const boundEmpUpper = String(devRec.boundEmployeeId || "").trim().toUpperCase();
   const nowIso = new Date().toISOString();
 
-  // Super Administrator accounts are exempt from the device limit.
-  if (isSuperAdmin) {
-    if (!boundEmpUpper) {
-      bindAuthorizedDeviceRecord(devRec, matchedUser, nowIso);
-      recordAuditTrail(ctx, {
-        actor: matchedUser.username,
-        actorId: matchedUser.employeeId,
-        action: "DEVICE_BOUND",
-        recordType: "authorizedDevices",
-        recordId: cleanDevId,
-        summary: `Bound device ${devRec.deviceName} (${cleanDevId}) to ${matchedUser.username} (${matchedUser.employeeId})`,
-        details: `Operator: ${matchedUser.username} (${matchedUser.employeeId}) | Device: ${devRec.deviceName} (${cleanDevId})`,
-        deviceId: cleanDevId,
-        timestamp: nowIso,
-      });
-      broadcast(ctx, {
-        type: "DEVICE_AUTHORIZATION_UPDATED",
-        device: devRec,
-        systemResetVersion: ctx.systemResetVersion,
-      });
-      return { allowed: true, newlyBound: true };
-    }
-    if (boundEmpUpper === empIdUpper) {
-      bindAuthorizedDeviceRecord(devRec, matchedUser, devRec.boundAt || nowIso);
-    }
-    return { allowed: true, newlyBound: false };
+  // Strictly enforce 1-to-1 binding for ALL accounts (including Super Administrator).
+  if (boundEmpUpper && boundEmpUpper !== empIdUpper) {
+    const boundAccount = ctx.state.registeredUsers.find(
+      (u: RegisteredAccount) => String(u.employeeId || "").trim().toUpperCase() === boundEmpUpper
+    );
+    const boundName = String(boundAccount?.username || devRec.username || "another operator").trim();
+    return {
+      allowed: false,
+      status: 403,
+      errorCode: "DEVICE_BOUND_TO_OTHER_OPERATOR",
+      error: `This device is assigned to ${boundName}. Ask your Super Administrator to reassign it.`,
+    };
   }
 
   // Device already bound to this operator: continue without re-counting.
@@ -102,25 +127,14 @@ export function evaluateSignInDeviceBinding(
     return { allowed: true, newlyBound: false };
   }
 
-  // Device currently bound to a different operator: require Super Admin unbind first.
-  if (boundEmpUpper) {
-    return {
-      allowed: false,
-      status: 403,
-      errorCode: "DEVICE_BOUND_TO_OTHER",
-      error:
-        "This device is currently assigned to another operator. Ask your Super Administrator to unbind this device first.",
-    };
-  }
-
-  // Unbound authorized device: enforce per-operator maxDevices limit.
+  // Unbound authorized device: Super Admin is exempt from maxDevices; others must stay within limit.
   const limit = resolveEffectiveMaxDevices(matchedUser);
   const currentBoundCount = countBoundAuthorizedDevicesForEmployee(
     ctx.authorizedDevicesMap.values(),
     empIdUpper
   );
 
-  if (currentBoundCount >= limit) {
+  if (!isSuperAdmin && currentBoundCount >= limit) {
     return {
       allowed: false,
       status: 403,
@@ -137,7 +151,9 @@ export function evaluateSignInDeviceBinding(
     recordType: "authorizedDevices",
     recordId: cleanDevId,
     summary: `Bound device ${devRec.deviceName} (${cleanDevId}) to ${matchedUser.username} (${matchedUser.employeeId})`,
-    details: `Operator: ${matchedUser.username} (${matchedUser.employeeId}) | Device: ${devRec.deviceName} (${cleanDevId}) | Slot ${currentBoundCount + 1} of ${limit}`,
+    details: isSuperAdmin
+      ? `Operator: ${matchedUser.username} (${matchedUser.employeeId}) | Device: ${devRec.deviceName} (${cleanDevId})`
+      : `Operator: ${matchedUser.username} (${matchedUser.employeeId}) | Device: ${devRec.deviceName} (${cleanDevId}) | Slot ${currentBoundCount + 1} of ${limit}`,
     deviceId: cleanDevId,
     timestamp: nowIso,
   });
@@ -168,8 +184,15 @@ export function unbindDeviceFromOperator(
     return { success: false, status: 404, error: `Device ${cleanDeviceId} not found` };
   }
 
-  const prevEmployeeId = String(existing.boundEmployeeId || existing.employeeId || "").trim().toUpperCase();
-  const prevUsername = String(existing.username || "").trim();
+  const prevEmployeeId = String(existing.boundEmployeeId || "").trim().toUpperCase();
+  const prevAccount = prevEmployeeId
+    ? ctx.state.registeredUsers.find(
+        (u: RegisteredAccount) => String(u.employeeId || "").trim().toUpperCase() === prevEmployeeId
+      )
+    : undefined;
+  const prevUsername = String(prevAccount?.username || existing.username || "").trim();
+  const actorName = String(params.actorName || "SUPER ADMINISTRATOR").trim();
+  const actorEmployeeId = String(params.actorEmployeeId || "JPMP-002").trim().toUpperCase();
   const nowIso = new Date().toISOString();
 
   const unboundRecord: AuthorizedDevice = {
@@ -182,22 +205,23 @@ export function unbindDeviceFromOperator(
   };
 
   ctx.authorizedDevicesMap.set(cleanDeviceId, unboundRecord);
+  invalidateDeviceSessions(ctx, cleanDeviceId);
   ctx.stateRevision++;
   commitDatabase(ctx);
 
+  const prevOperatorLabel = prevEmployeeId
+    ? `${prevUsername || prevEmployeeId} (${prevEmployeeId})`
+    : "Not assigned yet";
+
   recordAuditTrail(ctx, {
     timestamp: nowIso,
-    actor: params.actorName || "SUPER ADMINISTRATOR",
-    actorId: params.actorEmployeeId || "JPMP-002",
+    actor: actorName,
+    actorId: actorEmployeeId,
     action: "DEVICE_UNBOUND",
     recordType: "authorizedDevices",
     recordId: cleanDeviceId,
-    summary: prevEmployeeId
-      ? `Unbound device ${unboundRecord.deviceName} (${cleanDeviceId}) from ${prevUsername || prevEmployeeId} (${prevEmployeeId})`
-      : `Unbound device ${unboundRecord.deviceName} (${cleanDeviceId})`,
-    details: prevEmployeeId
-      ? `Operator: ${prevUsername || prevEmployeeId} (${prevEmployeeId}) | Device: ${unboundRecord.deviceName} (${cleanDeviceId}) | Unbound by: ${params.actorName} (${params.actorEmployeeId})`
-      : `Device: ${unboundRecord.deviceName} (${cleanDeviceId}) | Unbound by: ${params.actorName} (${params.actorEmployeeId})`,
+    summary: `Unbound device ${unboundRecord.deviceName} (${cleanDeviceId}) from ${prevOperatorLabel} by ${actorName} (${actorEmployeeId})`,
+    details: `Device: ${unboundRecord.deviceName} (${cleanDeviceId}) | Previous Operator: ${prevOperatorLabel} | Unbound by: ${actorName} (${actorEmployeeId})`,
     deviceId: cleanDeviceId,
   });
 
@@ -221,6 +245,116 @@ export function unbindDeviceFromOperator(
     device: unboundRecord,
     previousEmployeeId: prevEmployeeId || undefined,
     previousUsername: prevUsername || undefined,
+  };
+}
+
+export function reassignDeviceToOperator(
+  ctx: ServerContext,
+  params: {
+    deviceId: string;
+    targetEmployeeId: string;
+    actorName: string;
+    actorEmployeeId: string;
+  }
+): ReassignDeviceResult {
+  const cleanDeviceId = String(params.deviceId || "").trim();
+  const cleanTargetEmpId = String(params.targetEmployeeId || "").trim().toUpperCase();
+  if (!cleanDeviceId) {
+    return { success: false, status: 400, error: "deviceId required" };
+  }
+  if (!cleanTargetEmpId) {
+    return { success: false, status: 400, error: "targetEmployeeId required" };
+  }
+
+  const existing = ctx.authorizedDevicesMap.get(cleanDeviceId);
+  if (!existing) {
+    return { success: false, status: 404, error: `Device ${cleanDeviceId} not found` };
+  }
+  if (existing.status === "REVOKED") {
+    return { success: false, status: 400, error: `Device ${cleanDeviceId} is revoked and cannot be reassigned.` };
+  }
+
+  const targetAccount = ctx.state.registeredUsers.find(
+    (u: RegisteredAccount) => String(u.employeeId || "").trim().toUpperCase() === cleanTargetEmpId
+  );
+  if (!targetAccount) {
+    return { success: false, status: 404, error: `Operator ${cleanTargetEmpId} not found` };
+  }
+  if (targetAccount.status === "INACTIVE") {
+    return {
+      success: false,
+      status: 400,
+      error: `Operator ${targetAccount.username} (${targetAccount.employeeId}) is inactive.`,
+    };
+  }
+
+  const prevEmployeeId = String(existing.boundEmployeeId || "").trim().toUpperCase();
+  const prevAccount = prevEmployeeId
+    ? ctx.state.registeredUsers.find(
+        (u: RegisteredAccount) => String(u.employeeId || "").trim().toUpperCase() === prevEmployeeId
+      )
+    : undefined;
+  const prevUsername = String(prevAccount?.username || existing.username || "").trim();
+  const actorName = String(params.actorName || "SUPER ADMINISTRATOR").trim();
+  const actorEmployeeId = String(params.actorEmployeeId || "JPMP-002").trim().toUpperCase();
+  const nowIso = new Date().toISOString();
+
+  const reassignedRecord: AuthorizedDevice = {
+    ...existing,
+    deviceId: existing.deviceId,
+    deviceName: existing.deviceName,
+    isPrimaryAdminDevice: existing.isPrimaryAdminDevice,
+    status: existing.status,
+    authorizedBy: existing.authorizedBy,
+    authorizedAt: existing.authorizedAt,
+  };
+  bindAuthorizedDeviceRecord(reassignedRecord, targetAccount, nowIso);
+
+  ctx.authorizedDevicesMap.set(cleanDeviceId, reassignedRecord);
+  invalidateDeviceSessions(ctx, cleanDeviceId, targetAccount.employeeId);
+  ctx.stateRevision++;
+  commitDatabase(ctx);
+
+  const prevLabel = prevEmployeeId
+    ? `${prevUsername || prevEmployeeId} (${prevEmployeeId})`
+    : "Not assigned yet";
+  const nextLabel = `${targetAccount.username} (${targetAccount.employeeId})`;
+
+  recordAuditTrail(ctx, {
+    timestamp: nowIso,
+    actor: actorName,
+    actorId: actorEmployeeId,
+    action: "DEVICE_REASSIGNED",
+    recordType: "authorizedDevices",
+    recordId: cleanDeviceId,
+    summary: `Reassigned device ${reassignedRecord.deviceName} (${cleanDeviceId}) from ${prevLabel} to ${nextLabel} by ${actorName} (${actorEmployeeId})`,
+    details: `Device: ${reassignedRecord.deviceName} (${cleanDeviceId}) | From Operator: ${prevLabel} | To Operator: ${nextLabel} | Reassigned by: ${actorName} (${actorEmployeeId})`,
+    deviceId: cleanDeviceId,
+  });
+
+  broadcast(ctx, {
+    type: "DEVICE_AUTHORIZATION_UPDATED",
+    device: reassignedRecord,
+    systemResetVersion: ctx.systemResetVersion,
+  });
+
+  broadcast(ctx, {
+    type: "DEVICE_REASSIGNED",
+    deviceId: cleanDeviceId,
+    device: reassignedRecord,
+    previousEmployeeId: prevEmployeeId || undefined,
+    targetEmployeeId: targetAccount.employeeId,
+    systemResetVersion: ctx.systemResetVersion,
+  });
+
+  return {
+    success: true,
+    status: 200,
+    device: reassignedRecord,
+    previousEmployeeId: prevEmployeeId || undefined,
+    previousUsername: prevUsername || undefined,
+    targetEmployeeId: targetAccount.employeeId,
+    targetUsername: targetAccount.username,
   };
 }
 

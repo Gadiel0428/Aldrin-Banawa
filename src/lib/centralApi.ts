@@ -52,6 +52,7 @@ export async function verifyCentralCredentials(
       if (
         errJson?.errorCode === 'DEVICE_LIMIT_REACHED' ||
         errJson?.errorCode === 'DEVICE_BOUND_TO_OTHER' ||
+        errJson?.errorCode === 'DEVICE_BOUND_TO_OTHER_OPERATOR' ||
         errJson?.error
       ) {
         const authErr: any = new Error(errJson?.error || 'Authentication denied.');
@@ -84,7 +85,8 @@ export async function verifyCentralCredentials(
     if (
       apiErr?.message === 'DEVICE_REVOKED' ||
       apiErr?.code === 'DEVICE_LIMIT_REACHED' ||
-      apiErr?.code === 'DEVICE_BOUND_TO_OTHER'
+      apiErr?.code === 'DEVICE_BOUND_TO_OTHER' ||
+      apiErr?.code === 'DEVICE_BOUND_TO_OTHER_OPERATOR'
     ) {
       throw apiErr;
     }
@@ -182,5 +184,56 @@ export async function unbindAuthorizedDevice(
     return data;
   } catch (err: any) {
     return { success: false, error: err?.message || 'Network error unbinding device' };
+  }
+}
+
+export async function reassignAuthorizedDevice(
+  deviceId: string,
+  targetEmployeeId: string,
+  author?: string
+): Promise<{
+  success: boolean;
+  device?: AuthorizedDevice;
+  previousEmployeeId?: string;
+  previousUsername?: string;
+  targetEmployeeId?: string;
+  targetUsername?: string;
+  error?: string;
+}> {
+  try {
+    const baseUrl = getApiBaseUrl();
+    const localDevId = getLocalDeviceId();
+    const res = await fetch(`${baseUrl}/api/devices/reassign`, {
+      method: 'POST',
+      headers: getAuthHeaders({
+        'Content-Type': 'application/json',
+        ...(localDevId ? { 'x-device-id': localDevId } : {}),
+      }),
+      body: JSON.stringify({ deviceId, targetEmployeeId, author }),
+    });
+    const data = await res.json().catch(() => ({ success: false, error: `HTTP ${res.status}` }));
+    if (res.status === 403 && data?.error === 'DEVICE_REVOKED') {
+      notifyDeviceRevoked(localDevId);
+    }
+    return data;
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Network error reassigning device' };
+  }
+}
+
+export async function logoutCentralSession(): Promise<void> {
+  try {
+    const baseUrl = getApiBaseUrl();
+    const localDevId = getLocalDeviceId();
+    await fetch(`${baseUrl}/api/accounts/logout`, {
+      method: 'POST',
+      headers: getAuthHeaders({
+        'Content-Type': 'application/json',
+        ...(localDevId ? { 'x-device-id': localDevId } : {}),
+      }),
+      body: JSON.stringify({ deviceId: localDevId }),
+    });
+  } catch {
+    // Best-effort session cleanup; localStorage logout still proceeds and device ID stays intact
   }
 }

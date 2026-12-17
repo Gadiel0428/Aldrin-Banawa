@@ -14,7 +14,11 @@ import {
 import type { ServerContext } from "../services/context.ts";
 import { DEFAULT_FIFO_COLORS_BY_MONTH } from "../services/context.ts";
 import { recordAuditTrail } from "../services/auditService.ts";
-import { rejectIfDeviceRevokedHttp, resolveRequestAuthContext } from "../services/authService.ts";
+import {
+  rejectIfDeviceBoundToOtherHttp,
+  rejectIfDeviceRevokedHttp,
+  resolveRequestAuthContext,
+} from "../services/authService.ts";
 import { commitDatabase } from "../services/backupService.ts";
 import { broadcast } from "../services/realtimeService.ts";
 import { executeStockMovement } from "../services/recordService.ts";
@@ -34,6 +38,7 @@ export function registerStockRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/fifo-colors", async (req: Request, res: Response) => {
     try {
       if (rejectIfDeviceRevokedHttp(ctx, req, res)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res)) return;
       const { action, month, color, fifoColorsByMonth } = req.body;
       const auth = resolveRequestAuthContext(ctx, req);
       const isSuperAdmin = auth.employeeId === "JPMP-002" || auth.permission === "FULL_ACCESS";
@@ -112,6 +117,8 @@ export function registerStockRoutes(app: Express, ctx: ServerContext): void {
   app.post("/api/stock-movements", async (req: Request, res: Response) => {
     try {
       const meta = mapRequestMetaFromApi(req);
+      if (rejectIfDeviceRevokedHttp(ctx, req, res, meta.deviceId)) return;
+      if (rejectIfDeviceBoundToOtherHttp(ctx, req, res, meta.deviceId)) return;
       const auth = resolveRequestAuthContext(ctx, req, meta.deviceId);
       const movementInput = mapStockMovementInputFromApi(req.body || {});
       const result = executeStockMovement(ctx, {

@@ -28,6 +28,12 @@ import {
   resolveMasterDataUnit,
   type UnitTotalBucket,
 } from '../../shared/units';
+import {
+  formatUnitDisplay,
+  formatRecyclingOutcome,
+  isRecycledOutcome,
+  isScrapOutcome,
+} from '../lib/displayAliases';
 
 interface RecyclingModuleProps {
   recycling: RecyclingRecord[];
@@ -98,19 +104,21 @@ export default function RecyclingModule({
   const filteredLogs = recycling.filter(log => 
     (log.logSheetNumber || '').toLowerCase().includes(q) ||
     (log.itemType || '').toLowerCase().includes(q) ||
-    (log.disposition || '').toLowerCase().includes(q)
+    (log.disposition || '').toLowerCase().includes(q) ||
+    formatRecyclingOutcome(log.disposition).toLowerCase().includes(q) ||
+    formatRecyclingOutcome(log.condition).toLowerCase().includes(q)
   );
 
   const resolveLogUnit = (log: RecyclingRecord) =>
     resolveMasterDataUnit({ unit: log.unit, itemType: log.itemType }, registries);
 
   const reusableGrouped = groupQuantitiesByUnit(
-    recycling.filter(r => r.disposition === 'Re-used'),
+    recycling.filter(r => isRecycledOutcome(r.disposition)),
     r => r.quantity,
     r => resolveLogUnit(r).unit
   );
   const scrappedGrouped = groupQuantitiesByUnit(
-    recycling.filter(r => r.disposition === 'Scrap Disposal'),
+    recycling.filter(r => isScrapOutcome(r.disposition)),
     r => r.quantity,
     r => resolveLogUnit(r).unit
   );
@@ -134,7 +142,7 @@ export default function RecyclingModule({
             className={`text-lg font-mono font-bold ${bucket.isMissing ? 'text-rose-600' : defaultTextClass}`}
           >
             {formatNumberForUnit(bucket.total)}{' '}
-            <span className="text-[11px] font-bold uppercase">{bucket.displayUnit}</span>
+            <span className="text-[11px] font-bold uppercase">{bucket.isMissing ? bucket.displayUnit : formatUnitDisplay(bucket.displayUnit)}</span>
           </span>
         ))}
       </div>
@@ -307,7 +315,7 @@ export default function RecyclingModule({
                   aria-label="Unit of Measure"
                 >
                   {getAllSelectUomOptions(unit).map(u => (
-                    <option key={u} value={u}>{u}</option>
+                    <option key={u} value={u}>{formatUnitDisplay(u)}</option>
                   ))}
                 </select>
               </div>
@@ -329,7 +337,7 @@ export default function RecyclingModule({
                 }}
                 className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs focus:outline-none"
               >
-                <option value="Reusable">{t('recycling.condReusable')}</option>
+                <option value="Reusable">{formatRecyclingOutcome('Reusable')}</option>
                 <option value="Non-Reusable">{t('recycling.condNonReusable')}</option>
                 <option value="Contaminated">{t('recycling.condContaminated')}</option>
                 <option value="Damaged">{t('recycling.condDamaged')}</option>
@@ -370,9 +378,9 @@ export default function RecyclingModule({
                 onChange={e => setDisposition(e.target.value as any)}
                 className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs focus:outline-none"
               >
-                <option value="Re-used">{t('recycling.dispReused')}</option>
+                <option value="Re-used">{formatRecyclingOutcome('Re-used')}</option>
                 <option value="For Re-sorting">{t('recycling.dispResorting')}</option>
-                <option value="Scrap Disposal">{t('recycling.dispScrap')}</option>
+                <option value="Scrap Disposal">{formatRecyclingOutcome('Scrap Disposal')}</option>
               </select>
             </div>
           </div>
@@ -427,7 +435,7 @@ export default function RecyclingModule({
             <tbody className="divide-y divide-slate-100">
               {filteredLogs.map(log => {
                 const isLimitReached = log.reuseCycleCount >= 5;
-                const isScrapped = log.disposition === 'Scrap Disposal';
+                const isScrapped = isScrapOutcome(log.disposition);
                 const unitRes = resolveLogUnit(log);
                 return (
                   <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
@@ -442,15 +450,15 @@ export default function RecyclingModule({
                           {MISSING_UNIT_LABEL}
                         </span>
                       ) : (
-                        <span className="text-[11px] font-bold text-slate-500">{unitRes.unit}</span>
+                        <span className="text-[11px] font-bold text-slate-500">{formatUnitDisplay(unitRes.unit)}</span>
                       )}
                     </td>
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        log.condition === 'Reusable' ? 'bg-emerald-50 text-emerald-700' :
+                        isRecycledOutcome(log.condition) ? 'bg-emerald-50 text-emerald-700' :
                         log.condition === 'Damaged' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
                       }`}>
-                        {log.condition}
+                        {formatRecyclingOutcome(log.condition)}
                       </span>
                     </td>
                     <td className="p-4">
@@ -470,7 +478,7 @@ export default function RecyclingModule({
                         log.disposition === 'For Re-sorting' ? 'bg-amber-100 text-amber-800 border border-amber-200' :
                         'bg-emerald-100 text-emerald-800 border border-emerald-200'
                       }`}>
-                        {(log.disposition || 'RE-USED').toUpperCase()}
+                        {formatRecyclingOutcome(log.disposition || 'Re-used')}
                       </span>
                     </td>
                     <td className="p-4">

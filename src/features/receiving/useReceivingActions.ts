@@ -19,6 +19,7 @@ import { showPrintToast } from '../../utils/printDocument';
 import { formatQuantityWithUnit, normalizeUnitCode } from '../../../shared/units';
 import { allocateFifoLots } from '../../../shared/fifoAllocation';
 import { translate } from '../../i18n';
+import { isQuarantineStatus } from '../../lib/statusLabels';
 
 export interface UseReceivingActionsParams {
   receiving: ReceivingRecord[];
@@ -90,7 +91,7 @@ export function useReceivingActions({
             record.partCode.startsWith('PM') ? 'PACKAGING' :
             record.partCode.startsWith('WP') ? 'WIP' :
             record.partCode.startsWith('FG') ? 'FG' : 'CONSUMABLE',
-      location: record.location || (record.status === 'QUARANTINED' ? 'Quarantine Area' : 'Designated Storage Bin'),
+      location: record.location || (isQuarantineStatus(record.status) ? 'Quarantine Area' : 'Designated Storage Bin'),
       quantity: record.quantity,
       unit: resolvedUnit,
       ...(resolvedUnit ? { unitMissing: false } : { unitMissing: true }),
@@ -99,7 +100,7 @@ export function useReceivingActions({
       expirationDate: record.expirationDate || undefined,
       color: record.color,
       fifoColor: normalizeFifoColor(record.fifoColorCode || (record as any).fifoColor, record.receivedDate || record.date, fifoColorsByMonth),
-      status: record.status === 'QUARANTINED' ? 'QUARANTINE' : (record.iqcStatus === 'PENDING_IQC' ? 'HOLD' : 'APPROVED'),
+      status: isQuarantineStatus(record.status) ? 'QUARANTINE' : (record.iqcStatus === 'PENDING_IQC' ? 'QUARANTINE' : 'APPROVED'),
       bom: record.bom,
       customer: record.customer,
       reorderMin: record.reorderMin,
@@ -176,11 +177,12 @@ export function useReceivingActions({
       showPrintToast(translate('toasts.viewOnlyDenied'), 'error');
       return;
     }
+    const isApproved = iqcStatus === 'APPROVED_IQC';
     const updatedReceivingRecord = receiving.find(r => r.id === id);
-    const nextReceiving: ReceivingRecord[] = receiving.map(r => r.id === id ? { ...r, iqcStatus, status: (iqcStatus === 'APPROVED_IQC' ? 'VERIFIED' : 'QUARANTINED') as ReceivingRecord['status'] } : r);
+    const nextReceiving: ReceivingRecord[] = receiving.map(r => r.id === id ? { ...r, iqcStatus, status: (isApproved ? 'VERIFIED' : 'QUARANTINE') as ReceivingRecord['status'] } : r);
     setReceiving(nextReceiving);
     if (updatedReceivingRecord) {
-      upsertRecordLocallyAndRemotely('receiving', { ...updatedReceivingRecord, iqcStatus, status: (iqcStatus === 'APPROVED_IQC' ? 'VERIFIED' : 'QUARANTINED') as ReceivingRecord['status'] }, `Updated IQC status to ${iqcStatus}`);
+      upsertRecordLocallyAndRemotely('receiving', { ...updatedReceivingRecord, iqcStatus, status: (isApproved ? 'VERIFIED' : 'QUARANTINE') as ReceivingRecord['status'] }, `Updated IQC status to ${iqcStatus}`);
     }
 
     const targetRec = receiving.find(r => r.id === id);
@@ -258,14 +260,14 @@ export function useReceivingActions({
       partCode: record.partCode,
       description: record.materialDescription,
       type: derivedStockType,
-      location: record.status === 'QUARANTINED' ? 'Quarantine Area' : 'Designated Storage Bin',
+      location: isQuarantineStatus(record.status) ? 'Quarantine Area' : 'Designated Storage Bin',
       quantity: record.quantity,
       unit: resolvedUnit,
       ...(resolvedUnit ? { unitMissing: false } : { unitMissing: true }),
       lotNumber: record.lotNumber,
       receivedDate: record.date,
       fifoColor: getFifoColorForDate(record.date, fifoColorsByMonth),
-      status: record.status === 'QUARANTINED' ? 'QUARANTINE' : 'APPROVED'
+      status: isQuarantineStatus(record.status) ? 'QUARANTINE' : 'APPROVED'
     };
     const nextStocks = [newStockItem, ...stocks];
     setStocks(nextStocks);
