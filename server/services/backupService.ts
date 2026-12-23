@@ -10,6 +10,7 @@ import path from "path";
 import type { AuthorizedDevice, BackupItemRecord, RegisteredAccount } from "../../shared/types.ts";
 import { resolveEffectiveMaxDevices } from "../../shared/deviceLimit.ts";
 import { ensureStarterLocationRegistries } from "../../shared/masterLocations.ts";
+import { WEAK_PINS } from "../../shared/security.ts";
 import logger from "../../src/lib/logger.ts";
 import { mapRecordFromApi } from "../api/mapper.ts";
 import {
@@ -421,17 +422,22 @@ export function applyDatabaseObject(ctx: ServerContext, parsed: any): boolean {
     ctx.state.registeredUsers.forEach((u: RegisteredAccount) => {
       u.maxDevices = resolveEffectiveMaxDevices(u);
       const cleanPin = String(u.pin || "").trim();
-      if (cleanPin === "1234" || verifyUserPin(u, "1234").matched) {
+      // Check all WEAK_PINS in O(1) for legacy plaintext PINs; for scrypt hashes, check only
+      // WEAK_PINS[0] (default legacy PIN) synchronously at load to match prior boot latency.
+      if (
+        (cleanPin && WEAK_PINS.includes(cleanPin)) ||
+        (!cleanPin && verifyUserPin(u, WEAK_PINS[0]).matched)
+      ) {
         u.isPinCompromised = true;
         compromisedAccountsCount++;
         console.warn(
-          `[SECURITY ALERT] Operator ${u.employeeId} (${u.username}) has compromised PIN '1234'. Marked as COMPROMISED.`
+          `[SECURITY ALERT] Operator ${u.employeeId} (${u.username}) has a weak/compromised PIN. Marked as COMPROMISED.`
         );
       }
     });
     if (compromisedAccountsCount > 0) {
       console.warn(
-        `[SECURITY AUDIT] ${compromisedAccountsCount} operator account(s) have compromised default PIN '1234'. Super Admin PIN reset required.`
+        `[SECURITY AUDIT] ${compromisedAccountsCount} operator account(s) have a weak/compromised PIN. Super Admin PIN reset required.`
       );
     }
 

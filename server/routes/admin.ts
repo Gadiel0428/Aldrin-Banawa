@@ -307,12 +307,10 @@ export function registerAdminRoutes(app: Express, ctx: ServerContext): void {
     const targetDeviceId = String(
       req.body?.targetDeviceId ??
         req.body?.target_device_id ??
-        req.body?.deviceId ??
-        req.body?.device_id ??
         ""
     ).trim();
     if (!targetDeviceId) {
-      return res.status(400).json({ error: "deviceId required" });
+      return res.status(400).json({ error: "targetDeviceId required" });
     }
 
     const auth = resolveRequestAuthContext(ctx, req, requesterDeviceId);

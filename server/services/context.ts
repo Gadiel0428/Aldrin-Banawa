@@ -251,7 +251,7 @@ export interface ServerContext {
   accountRooms: Map<string, Set<WebSocket>>;
   warehouseRooms: Map<string, Set<WebSocket>>;
   socketToRoomMeta: WeakMap<WebSocket, { accountId: string; warehouseId: string }>;
-  chatMessages: ChatMessage[];
+  chatMessages: ChatMessage[]; // Read-only legacy chat history preserved in DB
 
   // Audit logs & file paths
   backupAuditLogFile: string;
@@ -383,15 +383,7 @@ export function createServerContext(params: {
     accountRooms: new Map(),
     warehouseRooms: new Map(),
     socketToRoomMeta: new WeakMap(),
-    chatMessages: [
-      {
-        id: "sys-init",
-        sender: "System",
-        text: "JUWEI WAREHOUSE MANAGEMENT SYSTEM Central Database & WebSocket Real-time Engine Initialized.",
-        timestamp: new Date().toISOString(),
-        isSystem: true,
-      },
-    ],
+    chatMessages: [], // Read-only legacy chat history loaded from SQLite when present
     backupAuditLogFile,
     backupAuditLogs: backupAuditRead.items,
     pinAuditLogFile,

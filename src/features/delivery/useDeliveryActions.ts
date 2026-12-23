@@ -6,7 +6,6 @@
 import React from 'react';
 import {
   DeliveryRecord,
-  EnvironmentalLog,
   ForkliftChecklist,
   MaterialStockItem
 } from '../../types';
@@ -20,8 +19,6 @@ export interface UseDeliveryActionsParams {
   setDeliveries: React.Dispatch<React.SetStateAction<DeliveryRecord[]>>;
   stocks: MaterialStockItem[];
   setStocks: React.Dispatch<React.SetStateAction<MaterialStockItem[]>>;
-  envLogs: EnvironmentalLog[];
-  setEnvLogs: React.Dispatch<React.SetStateAction<EnvironmentalLog[]>>;
   forkliftChecks: ForkliftChecklist[];
   setForkliftChecks: React.Dispatch<React.SetStateAction<ForkliftChecklist[]>>;
   currentUser: string;
@@ -38,7 +35,6 @@ export interface UseDeliveryActionsParams {
     id: string,
     options?: { overrideExpectedVersion?: number; existingMutationId?: string }
   ) => void;
-  syncCollection: (collection: string, data: any[]) => void;
   sendSystemActivity: (text: string) => void;
 }
 
@@ -47,16 +43,13 @@ export function useDeliveryActions({
   setDeliveries,
   stocks,
   setStocks,
-  envLogs,
-  setEnvLogs,
   forkliftChecks,
   setForkliftChecks,
   currentUser,
-  currentRole,
+  currentRole: _currentRole,
   currentPermission,
   upsertRecordLocallyAndRemotely,
   deleteRecordLocallyAndRemotely,
-  syncCollection,
   sendSystemActivity
 }: UseDeliveryActionsParams) {
   const handleAddDelivery = (record: DeliveryRecord) => {
@@ -180,48 +173,6 @@ export function useDeliveryActions({
     sendSystemActivity(`SUPER ADMIN ${currentUser} deleted delivery record ${id}.`);
   };
 
-  const handleAddEnvLog = (log: EnvironmentalLog) => {
-    if (currentPermission === 'VIEW_ONLY') {
-      showPrintToast(translate('toasts.viewOnlyDenied'), 'error');
-      return;
-    }
-    const nextEnvLogs = [...envLogs, log];
-    setEnvLogs(nextEnvLogs);
-    upsertRecordLocallyAndRemotely('envLogs', log, `Logged space utilization for ${log.zone}`);
-
-    const pct = ((log.occupiedSlots / log.totalSlots) * 100).toFixed(1);
-    sendSystemActivity(`${currentUser} logged space utilization audit for ${log.zone}: ${log.occupiedSlots}/${log.totalSlots} slots occupied (${pct}%).`);
-  };
-
-  const handleClearEnvLogs = () => {
-    const normRole = (currentRole || '').toUpperCase();
-    const normUser = (currentUser || '').toUpperCase();
-    const isSuperOrSystem = normRole.includes('SUPER') || normRole.includes('SYSTEM') || normUser.includes('SUPER') || normUser.includes('SYSTEM') || currentPermission === 'FULL_ACCESS';
-
-    if (!isSuperOrSystem) {
-      showPrintToast(translate('toasts.superAdminClearEnvDenied'), 'error');
-      return;
-    }
-    setEnvLogs([]);
-    syncCollection('envLogs', []);
-    sendSystemActivity(`ADMIN ${currentUser} cleared all historical space audit sheet logs.`);
-  };
-
-  const handleDeleteEnvLog = (id: string) => {
-    const normRole = (currentRole || '').toUpperCase();
-    const normUser = (currentUser || '').toUpperCase();
-    const isSuperOrSystem = normRole.includes('SUPER') || normRole.includes('SYSTEM') || normUser.includes('SUPER') || normUser.includes('SYSTEM') || currentPermission === 'FULL_ACCESS';
-
-    if (!isSuperOrSystem) {
-      showPrintToast(translate('toasts.superAdminDeleteEnvDenied'), 'error');
-      return;
-    }
-    deleteRecordLocallyAndRemotely('envLogs', id);
-    const next = envLogs.filter(l => l.id !== id);
-    setEnvLogs(next);
-    sendSystemActivity(`ADMIN ${currentUser} deleted space audit log record ${id}.`);
-  };
-
   const handleAddForkliftCheck = (check: ForkliftChecklist) => {
     if (currentPermission === 'VIEW_ONLY') {
       showPrintToast(translate('toasts.viewOnlyDenied'), 'error');
@@ -240,9 +191,6 @@ export function useDeliveryActions({
     handleUpdateDeliveryStatus,
     handleEditDelivery,
     handleDeleteDelivery,
-    handleAddEnvLog,
-    handleClearEnvLogs,
-    handleDeleteEnvLog,
     handleAddForkliftCheck
   };
 }

@@ -2185,5 +2185,10 @@ export const fil: TranslationDict = {
     "verifiedFraction": "{matched}/{total} confirmed",
     "printPreparedToast": "Sent 4 sample print-check pages to printer.",
     "singlePrintPreparedToast": "Sent sample {doc} page to printer."
+  },
+  "updateBanner": {
+    "message": "May bagong bersyon ng JUWEI WMS na available (v{version})",
+    "reloadNow": "I-reload ngayon",
+    "later": "Mamaya"
   }
 };

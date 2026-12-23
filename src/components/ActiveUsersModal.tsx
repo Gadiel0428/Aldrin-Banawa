@@ -26,7 +26,6 @@ const VIEW_LABELS: Record<string, string> = {
   returns: 'Return / Rejection Material',
   recycling: 'Packaging Recycling Control',
   delivery: 'Finished Goods Dispatch',
-  'env-monitoring': '5S Environmental Control',
   forklift: 'Forklift Safety Inspection',
   users: 'Authorized Operator Accounts',
   master: 'Master Code Registry',

@@ -176,14 +176,6 @@ export function repairFifoTagColorsOnStartup(
     logger.info(
       `[FIFO DATA REPAIR SUMMARY] REPAIRED ${stocksRepaired} stock record(s) and ${receivingRepaired} receiving record(s). Database persisted to SQLite.`
     );
-
-    ctx.chatMessages.push({
-      id: `fifo-repair-${Date.now()}`,
-      sender: "System",
-      text: `[FIFO TAG AUDIT] Completed startup data repair: ${stocksRepaired} stock record(s) and ${receivingRepaired} receiving record(s) updated to canonical monthly FIFO colors based on received dates.`,
-      timestamp: nowIso,
-      isSystem: true,
-    });
   } else {
     logger.info(
       `[FIFO DATA REPAIR SUMMARY] Clean check completed: all ${ctx.state.stocks?.length || 0} stock records and ${ctx.state.receiving?.length || 0} receiving records already possess valid FIFO tag colors. No repairs required.`

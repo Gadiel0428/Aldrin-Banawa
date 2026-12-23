@@ -2186,5 +2186,10 @@ export const zh: TranslationDict = {
     printPreparedToast: '已发送 4 页打印核验样张至打印机。',
     singlePrintPreparedToast: '已发送 {doc} 样张至打印机。',
   },
+  updateBanner: {
+    message: 'JUWEI WMS 有新版本可用 (v{version})',
+    reloadNow: '立即刷新',
+    later: '稍后',
+  },
 };
 

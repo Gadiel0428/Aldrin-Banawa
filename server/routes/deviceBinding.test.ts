@@ -594,7 +594,7 @@ describe('1-to-1 Device-to-Operator Binding', () => {
         port,
         'POST',
         '/api/devices/unbind',
-        { deviceId: 'LEGACY-PC-1' },
+        { targetDeviceId: 'LEGACY-PC-1' },
         { Authorization: `Bearer ${superAdminToken}`, 'x-device-id': 'PRIMARY-PC' }
       );
       expect(unbindRes.status).toBe(200);

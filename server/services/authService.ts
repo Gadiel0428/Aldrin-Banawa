@@ -8,6 +8,7 @@
 import crypto from "crypto";
 import type { Request, Response } from "express";
 import { resolveEffectiveMaxDevices } from "../../shared/deviceLimit.ts";
+import { WEAK_PINS } from "../../shared/security.ts";
 import type { AuthorizedDevice, RegisteredAccount } from "../../shared/types.ts";
 import logger from "../../src/lib/logger.ts";
 import { mapRequestMetaFromApi } from "../api/mapper.ts";
@@ -103,7 +104,7 @@ export function verifyUserPin(
 export function generateSecureRandom4DigitPin(): string {
   for (;;) {
     const candidate = String(crypto.randomInt(1000, 10000));
-    if (candidate !== "1234" && candidate !== "0423" && !/^(\d)\1+$/.test(candidate)) {
+    if (!WEAK_PINS.includes(candidate)) {
       return candidate;
     }
   }

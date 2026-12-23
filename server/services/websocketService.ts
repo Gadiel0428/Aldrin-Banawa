@@ -9,7 +9,6 @@ import http from "http";
 import type { Socket } from "net";
 import { WebSocket } from "ws";
 import type {
-  ChatMessage,
   ReceivingRecord,
   RegisteredAccount,
   ReturnRecord,
@@ -29,6 +28,7 @@ import {
   unmarkUserTombstone,
 } from "./authService.ts";
 import { resolveEffectiveMaxDevices, validateMaxDevices } from "../../shared/deviceLimit.ts";
+import { WEAK_PINS } from "../../shared/security.ts";
 import { commitDatabase } from "./backupService.ts";
 import { recordMaxDevicesChangeAudit } from "./deviceLimitService.ts";
 import {
@@ -441,7 +441,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
           systemResetId: ctx.systemResetId,
           systemResetBy: ctx.systemResetBy,
           data: filterDataForClient(
-            { ...ctx.state, chatMessages: ctx.chatMessages },
+            ctx.state,
             initialRecord.permission,
             initialRecord.employeeId
           ),
@@ -743,7 +743,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
                 systemResetId: ctx.systemResetId,
                 systemResetBy: ctx.systemResetBy,
                 data: filterDataForClient(
-                  { ...ctx.state, chatMessages: ctx.chatMessages },
+                  ctx.state,
                   conn.permission,
                   conn.employeeId
                 ),
@@ -774,17 +774,6 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             });
 
             broadcastPresenceSync(ctx);
-
-            const joinMsg: ChatMessage = {
-              id: `sys-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-              sender: "System",
-              text: `${username} (${employeeId || stationId || devName}) connected.`,
-              timestamp: new Date().toISOString(),
-              isSystem: true,
-            };
-            ctx.chatMessages.push(joinMsg);
-            if (ctx.chatMessages.length > 200) ctx.chatMessages.shift();
-            broadcast(ctx, { type: "chat_broadcast", message: joinMsg });
             break;
           }
 
@@ -1792,7 +1781,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
                 systemResetId: ctx.systemResetId,
                 systemResetBy: ctx.systemResetBy,
                 data: filterDataForClient(
-                  { ...ctx.state, chatMessages: ctx.chatMessages },
+                  ctx.state,
                   conn?.permission || "LIMITED_ACCESS",
                   conn?.employeeId
                 ),
@@ -1895,7 +1884,7 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
             );
 
             let cleanPin = String(newUser.pin || "").trim().replace(/\D/g, "").slice(0, 6);
-            if (!cleanPin || cleanPin.length < 4 || cleanPin === "1234") {
+            if (!cleanPin || cleanPin.length < 4 || WEAK_PINS.includes(cleanPin)) {
               cleanPin = generateSecureRandom4DigitPin();
             }
             const { pinHash, pinSalt } = hashPinScrypt(cleanPin);
@@ -2395,32 +2384,6 @@ export function setupWebSocketServer(server: http.Server, ctx: ServerContext): v
               },
               ws
             );
-            break;
-          }
-
-          case "system_activity": {
-            const connId = ctx.socketToConnectionId.get(ws) || connection_id;
-            const conn = ctx.connectionRegistry.get(connId);
-            if (rejectIfDeviceRevokedWs(payload, conn).revoked) break;
-            if (rejectIfDeviceBoundToOtherWs(payload, conn).blocked) break;
-            const actText = String(payload.text || payload.action || "").trim();
-            if (actText) {
-              const newMsg: ChatMessage = {
-                id: `act-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-                sender: "SYSTEM",
-                text: actText,
-                timestamp: new Date().toISOString(),
-                isSystem: true,
-              };
-              ctx.chatMessages.push(newMsg);
-              if (ctx.chatMessages.length > 200) ctx.chatMessages.shift();
-              commitDatabase(ctx);
-
-              broadcast(ctx, {
-                type: "chat_broadcast",
-                message: newMsg,
-              });
-            }
             break;
           }
         }

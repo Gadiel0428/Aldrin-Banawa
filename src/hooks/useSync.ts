@@ -30,7 +30,6 @@ import {
   SyncConflictItem,
   FifoColorsMap,
   FifoMonthColor,
-  ChatMessage,
   StockMovement
 } from '../types';
 import {
@@ -370,7 +369,6 @@ export function useSync({
   const [activePresence, setActivePresence] = useState<ActivePresenceUser[]>([]);
   const [wsPresence, setWsPresence] = useState<ActivePresenceUser[]>([]);
   const [localTabsPresence, setLocalTabsPresence] = useState<ActivePresenceUser[]>([]);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
   const serverAddress = getCentralServerHost();
@@ -1610,8 +1608,7 @@ export function useSync({
       forkliftChecks: f,
       registries: reg,
       stockMovements: sm,
-      registeredUsers: serverUsers,
-      chatMessages: msgs
+      registeredUsers: serverUsers
     } = dataPayload;
 
     const normReg = normalizeRecords('registries', Array.isArray(reg) ? reg : []) as MasterRegistryItem[];
@@ -1652,7 +1649,6 @@ export function useSync({
       setFifoColorsByMonth(merged);
       try { localStorage.setItem('juwei_wms_fifoColorsByMonth', JSON.stringify(merged)); } catch (e) {}
     }
-    if (Array.isArray(msgs)) setChatMessages(msgs);
     if (activePresenceList && Array.isArray(activePresenceList)) {
       setWsPresence(activePresenceList);
     }
@@ -2192,7 +2188,7 @@ export function useSync({
             if (json.globalResetId) {
               localStorage.setItem('juwei_wms_global_reset_id', String(json.globalResetId));
             }
-            const { stocks: s, receiving: r, returns: ret, recycling: rec, issuances: iss, deliveries: del, envLogs: el, forkliftChecks: fc, registries: reg, stockMovements: sm, registeredUsers: ru, chatMessages: cm } = json.data;
+            const { stocks: s, receiving: r, returns: ret, recycling: rec, issuances: iss, deliveries: del, envLogs: el, forkliftChecks: fc, registries: reg, stockMovements: sm, registeredUsers: ru } = json.data;
             const normReg = Array.isArray(reg) ? normalizeRecords('registries', reg) as MasterRegistryItem[] : collectionsRef.current.registries;
             if (Array.isArray(reg)) {
               collectionsRef.current.registries = normReg;
@@ -2231,7 +2227,6 @@ export function useSync({
               setFifoColorsByMonth(merged);
               try { localStorage.setItem('juwei_wms_fifoColorsByMonth', JSON.stringify(merged)); } catch (e) {}
             }
-            if (Array.isArray(cm) && cm.length > 0) setChatMessages(cm);
           }
         }
       } catch (err) {
@@ -2720,7 +2715,7 @@ export function useSync({
             }
           }
           if (json.data) {
-            const { stocks: s, receiving: rc, returns: rt, recycling: cy, issuances: is, deliveries: d, envLogs: e, forkliftChecks: f, registries: reg, stockMovements: sm, registeredUsers: ru, chatMessages: cm } = json.data;
+            const { stocks: s, receiving: rc, returns: rt, recycling: cy, issuances: is, deliveries: d, envLogs: e, forkliftChecks: f, registries: reg, stockMovements: sm, registeredUsers: ru } = json.data;
             const normReg = Array.isArray(reg) ? normalizeRecords('registries', reg) as MasterRegistryItem[] : collectionsRef.current.registries;
             if (Array.isArray(reg)) {
               collectionsRef.current.registries = normReg;
@@ -2759,7 +2754,6 @@ export function useSync({
               setFifoColorsByMonth(merged);
               try { localStorage.setItem('juwei_wms_fifoColorsByMonth', JSON.stringify(merged)); } catch (e) {}
             }
-            if (Array.isArray(cm) && cm.length > 0) setChatMessages(cm);
             if (json.activePresence && Array.isArray(json.activePresence)) {
               setWsPresence(json.activePresence);
             }
@@ -2792,7 +2786,7 @@ export function useSync({
               }
             }
             if (json.data) {
-              const { stocks: s, receiving: rc, returns: rt, recycling: cy, issuances: is, deliveries: d, envLogs: e, forkliftChecks: f, registries: reg, stockMovements: sm, registeredUsers: ru, chatMessages: cm } = json.data;
+              const { stocks: s, receiving: rc, returns: rt, recycling: cy, issuances: is, deliveries: d, envLogs: e, forkliftChecks: f, registries: reg, stockMovements: sm, registeredUsers: ru } = json.data;
               const normReg = Array.isArray(reg) ? normalizeRecords('registries', reg) as MasterRegistryItem[] : collectionsRef.current.registries;
               if (Array.isArray(reg)) {
                 collectionsRef.current.registries = normReg;
@@ -2831,7 +2825,6 @@ export function useSync({
                 setFifoColorsByMonth(merged);
                 try { localStorage.setItem('juwei_wms_fifoColorsByMonth', JSON.stringify(merged)); } catch (e) {}
               }
-              if (Array.isArray(cm) && cm.length > 0) setChatMessages(cm);
               if (json.activePresence && Array.isArray(json.activePresence)) {
                 setWsPresence(json.activePresence);
               }
@@ -2862,7 +2855,7 @@ export function useSync({
 
     const applyStatePayload = (dataPayload: any, _activeUsersList?: string[], activePresenceList?: ActivePresenceUser[]) => {
       if (!dataPayload) return;
-      const { stocks, receiving, returns, recycling, issuances, deliveries, envLogs, forkliftChecks, registries, stockMovements: serverMovements, registeredUsers: serverUsers, chatMessages: msgs } = dataPayload;
+      const { stocks, receiving, returns, recycling, issuances, deliveries, envLogs, forkliftChecks, registries, stockMovements: serverMovements, registeredUsers: serverUsers } = dataPayload;
 
       if (Array.isArray(stocks)) {
         const norm = normalizeRecords('stocks', stocks);
@@ -2926,7 +2919,6 @@ export function useSync({
         setFifoColorsByMonth(merged);
         try { localStorage.setItem('juwei_wms_fifoColorsByMonth', JSON.stringify(merged)); } catch (e) {}
       }
-      if (msgs && Array.isArray(msgs)) setChatMessages(msgs);
       if (activePresenceList && Array.isArray(activePresenceList)) {
         setWsPresence(activePresenceList);
       }
@@ -3738,10 +3730,6 @@ export function useSync({
               window.dispatchEvent(new CustomEvent('inventory_updated'));
               break;
             }
-            case 'chat_broadcast': {
-              setChatMessages(prev => [...prev, payload.message]);
-              break;
-            }
             case 'presence_updated': {
               if (payload.activePresence && Array.isArray(payload.activePresence)) {
                 setWsPresence(payload.activePresence);
@@ -4062,45 +4050,8 @@ export function useSync({
     .catch(err => console.warn('HTTP REST sync warning:', err));
   };
 
-  const sendSystemActivity = (text: string) => {
-    if (wsOpen(socket)) {
-      try {
-        socket!.send(JSON.stringify({
-          type: 'system_activity',
-          text
-        }));
-      } catch (e) {
-        console.warn('WS system activity error:', e);
-      }
-    } else {
-      const baseUrl = getApiBaseUrl();
-      fetch(`${baseUrl}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'System Audit', text, isSystem: true })
-      }).catch(() => {});
-    }
-  };
-
-  const sendChatMessage = (text: string) => {
-    if (wsOpen(socket)) {
-      try {
-        socket!.send(JSON.stringify({
-          type: 'chat',
-          username: currentUser,
-          text
-        }));
-      } catch (e) {
-        console.warn('WS chat error:', e);
-      }
-    } else {
-      const baseUrl = getApiBaseUrl();
-      fetch(`${baseUrl}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: currentUser, text, isSystem: false })
-      }).catch(() => {});
-    }
+  const sendSystemActivity = (_text: string) => {
+    // Chat removed: keep no-op stub for existing action callers while preserving DB chatMessages history.
   };
 
   const executeSuperAdminGlobalReset = async () => {
@@ -4546,8 +4497,6 @@ export function useSync({
     setReceivingCategories,
     fifoColorsByMonth,
     setFifoColorsByMonth,
-    chatMessages,
-    setChatMessages,
     superAdminAccount,
 
     // Real-time connection & refs
@@ -4596,7 +4545,6 @@ export function useSync({
     resetAccountsToDefaults,
     handleDeviceRevoked,
     sendSystemActivity,
-    sendChatMessage,
     handleResolveConflictKeepMine,
     handleResolveConflictAcceptServer,
     handleUpdateOperationalRoles,

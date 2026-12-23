@@ -38,6 +38,7 @@ import {
   verifyUserPin,
 } from "../services/authService.ts";
 import { resolveEffectiveMaxDevices, validateMaxDevices } from "../../shared/deviceLimit.ts";
+import { WEAK_PINS } from "../../shared/security.ts";
 import { commitDatabase } from "../services/backupService.ts";
 import {
   evaluateSignInDeviceBinding,
@@ -142,7 +143,7 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
         }
 
         matchedUser.lastActive = new Date().toISOString();
-        if (enteredPin === "1234") {
+        if (WEAK_PINS.includes(enteredPin)) {
           matchedUser.isPinCompromised = true;
         }
 
@@ -178,7 +179,7 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
             sessionToken,
             user: matchedUser,
             mustChangePin: Boolean(matchedUser.mustChangePin),
-            isPinCompromised: enteredPin === "1234" || !!matchedUser.isPinCompromised,
+            isPinCompromised: WEAK_PINS.includes(enteredPin) || !!matchedUser.isPinCompromised,
             systemResetVersion: ctx.systemResetVersion,
           })
         );
@@ -247,14 +248,9 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
         return res.status(400).json({ error: "PIN must be between 4 and 6 numeric digits" });
       }
 
-      if (cleanNewPin === "1234") {
+      if (WEAK_PINS.includes(cleanNewPin)) {
         return res.status(400).json({
-          error: "SECURITY_REJECTED: '1234' is a compromised default PIN and is strictly prohibited.",
-        });
-      }
-      if (/^(\d)\1+$/.test(cleanNewPin)) {
-        return res.status(400).json({
-          error: "SECURITY_REJECTED: Repetitive PIN patterns (e.g. 0000, 1111) are not allowed.",
+          error: "SECURITY_REJECTED: Weak or compromised PINs (e.g. 0000, 1111, 1234) are strictly prohibited.",
         });
       }
 
@@ -278,7 +274,8 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
         }
       }
 
-      const previousWasCompromised = target.pin === "1234" || !!target.isPinCompromised;
+      const previousWasCompromised =
+        WEAK_PINS.includes(String(target.pin || "").trim()) || !!target.isPinCompromised;
       const actionType = previousWasCompromised
         ? "COMPROMISED_PIN_RESOLVED"
         : isSuper
@@ -396,10 +393,10 @@ export function registerAccountsRoutes(app: Express, ctx: ServerContext): void {
       if (!/^\d{4,6}$/.test(cleanPin)) {
         return res.status(400).json({ error: "PIN must be between 4 and 6 numeric digits." });
       }
-      if (cleanPin === "1234" || /^(\d)\1+$/.test(cleanPin)) {
+      if (WEAK_PINS.includes(cleanPin)) {
         return res.status(400).json({
           error:
-            "SECURITY_REJECTED: Compromise/trivial PINs ('1234', repetitive digits) are not allowed.",
+            "SECURITY_REJECTED: Weak/compromised PINs (e.g. 0000, 1111, 1234) are not allowed.",
         });
       }
 

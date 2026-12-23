@@ -158,7 +158,7 @@ export async function fetchAuthorizedDevices(): Promise<{
 }
 
 export async function unbindAuthorizedDevice(
-  deviceId: string,
+  targetDeviceId: string,
   author?: string
 ): Promise<{
   success: boolean;
@@ -175,7 +175,7 @@ export async function unbindAuthorizedDevice(
         'Content-Type': 'application/json',
         ...(localDevId ? { 'x-device-id': localDevId } : {}),
       }),
-      body: JSON.stringify({ deviceId, author }),
+      body: JSON.stringify({ targetDeviceId, author }),
     });
     const data = await res.json().catch(() => ({ success: false, error: `HTTP ${res.status}` }));
     if (res.status === 403 && data?.error === 'DEVICE_REVOKED') {

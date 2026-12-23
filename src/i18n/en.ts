@@ -2184,6 +2184,11 @@ export const en = {
     printPreparedToast: 'Sent 4 sample print-check pages to printer.',
     singlePrintPreparedToast: 'Sent sample {doc} page to printer.',
   },
+  updateBanner: {
+    message: 'A new version of JUWEI WMS is available (v{version})',
+    reloadNow: 'Reload now',
+    later: 'Later',
+  },
 } as const;
 
 type WidenStrings<T> = {

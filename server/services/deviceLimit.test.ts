@@ -316,7 +316,7 @@ describe('Maximum devices per-operator account limit & unbind flow', () => {
       harness.app,
       'POST',
       '/api/devices/unbind',
-      { deviceId: 'DEV-PC-1' },
+      { targetDeviceId: 'DEV-PC-1' },
       { 'x-user-employee-id': 'JPMP-010', 'x-user-pin': '4567' }
     );
     expect(forbiddenUnbind.status).toBe(403);
@@ -326,7 +326,7 @@ describe('Maximum devices per-operator account limit & unbind flow', () => {
       harness.app,
       'POST',
       '/api/devices/unbind',
-      { deviceId: 'DEV-PC-1', author: 'ALDRIN BANAWA' },
+      { targetDeviceId: 'DEV-PC-1', author: 'ALDRIN BANAWA' },
       { 'x-user-employee-id': 'JPMP-002', 'x-user-pin': '9876' }
     );
     expect(unbindRes.status).toBe(200);
@@ -438,7 +438,7 @@ describe('Maximum devices per-operator account limit & unbind flow', () => {
       harness.app,
       'POST',
       '/api/devices/unbind',
-      { deviceId: 'DEV-PC-1' },
+      { targetDeviceId: 'DEV-PC-1' },
       { 'x-user-employee-id': 'JPMP-002', 'x-user-pin': '9876' }
     );
     const stillAtLimit = await requestJson(harness.app, 'POST', '/api/accounts/verify', {
@@ -453,7 +453,7 @@ describe('Maximum devices per-operator account limit & unbind flow', () => {
       harness.app,
       'POST',
       '/api/devices/unbind',
-      { deviceId: 'DEV-PC-2' },
+      { targetDeviceId: 'DEV-PC-2' },
       { 'x-user-employee-id': 'JPMP-002', 'x-user-pin': '9876' }
     );
     const nowAllowed = await requestJson(harness.app, 'POST', '/api/accounts/verify', {

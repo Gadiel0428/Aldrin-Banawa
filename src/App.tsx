@@ -79,6 +79,7 @@ import CentralDatabaseModal from './components/CentralDatabaseModal';
 import StartupDiagnosticsModal from './components/StartupDiagnosticsModal';
 import ActiveUsersModal from './components/ActiveUsersModal';
 import SettingsView from './components/SettingsView';
+import VersionUpdateBanner from './components/VersionUpdateBanner';
 import {
   AccountQRBadgeModal,
   BarcodeScannerModal,
@@ -276,7 +277,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
     setRegisteredUsers,
     operationalRoles,
     fifoColorsByMonth,
-    chatMessages,
     socket,
     syncChannelRef,
     clientSessionId,
@@ -295,6 +295,9 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
     lastSyncedTime,
     liveSyncToast,
     setLiveSyncToast,
+    updateAvailable,
+    bannerDismissed,
+    newVersionString,
     appVersion,
     markRecordMutatedLocally,
     markUserAsDeleted,
@@ -306,11 +309,12 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
     handleManualSync,
     handleDeviceRevoked,
     sendSystemActivity,
-    sendChatMessage,
     handleResolveConflictKeepMine,
     handleResolveConflictAcceptServer,
     handleUpdateOperationalRoles,
-    handleUpdateFifoColors
+    handleUpdateFifoColors,
+    acknowledgeUpdateReload,
+    dismissUpdateBanner
   } = sync;
 
   const dashboardAlertCount = useMemo(
@@ -395,8 +399,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
     setDeliveries,
     stocks,
     setStocks,
-    envLogs,
-    setEnvLogs,
     forkliftChecks,
     setForkliftChecks,
     currentUser,
@@ -404,7 +406,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
     currentPermission,
     upsertRecordLocallyAndRemotely,
     deleteRecordLocallyAndRemotely,
-    syncCollection,
     sendSystemActivity
   });
 
@@ -846,7 +847,6 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
       case 'receiving': return t('pageTitles.receiving');
       case 'stock': return t('pageTitles.stock');
       case 'stock-movements': return t('pageTitles.stockMovements');
-      case 'products': return t('pageTitles.products');
       case 'inventory-matrix': return t('pageTitles.inventoryMatrix');
       case 'recycling': return t('pageTitles.recycling');
       case 'issuance': return t('pageTitles.issuance');
@@ -1337,13 +1337,22 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col md:flex-row bg-slate-100/80 font-sans relative overflow-hidden text-slate-900" id="juwei-app-container">
+    <div className="h-screen w-screen flex flex-col bg-slate-100/80 font-sans relative overflow-hidden text-slate-900">
+      <VersionUpdateBanner
+        updateAvailable={updateAvailable}
+        newVersionString={newVersionString}
+        bannerDismissed={bannerDismissed}
+        onReload={acknowledgeUpdateReload}
+        onDismiss={dismissUpdateBanner}
+      />
+
+      <div className="flex-1 min-h-0 w-full flex flex-col md:flex-row relative overflow-hidden" id="juwei-app-container">
       <div className="glass-ambient-orb-1" />
       <div className="glass-ambient-orb-2" />
       <div className="glass-ambient-orb-3" />
 
       {/* Sidebar navigation */}
-      <aside className="w-full md:w-64 h-auto md:h-screen glass-sidebar text-slate-200 flex flex-col justify-between z-20 shrink-0 relative overflow-hidden" id="sidebar-nav">
+      <aside className="w-full md:w-64 h-auto md:h-full glass-sidebar text-slate-200 flex flex-col justify-between z-20 shrink-0 relative overflow-hidden" id="sidebar-nav">
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="p-4 bg-slate-950/70 border-b border-slate-800/80 flex flex-col gap-2.5 backdrop-blur-md shrink-0">
             <img
@@ -2122,6 +2131,7 @@ function AppWorkspace({ onAuthUserChange }: { onAuthUserChange: (userKey: string
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
